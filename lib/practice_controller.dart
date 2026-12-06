@@ -33,9 +33,9 @@ class PracticePageController extends ChangeNotifier {
   int _lastTime = 0;
   double _strokeBase = 0;
 
-  PracticePageController(this.text, {required this.single})
-      : columns = single ? 1 : defaultColumns,
-        rows = single ? 1 : defaultRows,
+  PracticePageController(this.text, {required this.single, int? initialColumns, int? initialRows})
+      : columns = initialColumns ?? (single ? 1 : defaultColumns),
+        rows = initialRows ?? (single ? 1 : defaultRows),
         chars = text
             .split('')
             .where((String c) => c.trim().isNotEmpty)

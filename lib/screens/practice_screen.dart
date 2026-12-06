@@ -43,7 +43,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
   @override
   void initState() {
     super.initState();
-    controller = PracticePageController(widget.text, single: widget.single);
+    controller = PracticePageController(
+      widget.text,
+      single: widget.single,
+      initialColumns: widget.single ? 1 : settings.columns,
+      initialRows: widget.single ? 1 : settings.rows,
+    );
     controller.speedWidth = settings.speedWidth;
     controller.pressureWidth = settings.pressureWidth;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
