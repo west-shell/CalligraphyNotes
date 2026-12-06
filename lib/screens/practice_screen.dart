@@ -360,36 +360,40 @@ class _PracticeScreenState extends State<PracticeScreen> {
                       (BuildContext context, BoxConstraints constraints) {
                     final Size size = constraints.biggest;
                     controller.updateCellSize(size);
-                    return Listener(
-                      onPointerDown: (PointerDownEvent event) =>
-                          _onPointerDown(event, size),
-                      onPointerMove: (PointerMoveEvent event) =>
-                          _onPointerMove(event, size),
-                      onPointerUp: (PointerUpEvent event) =>
-                          _onPointerUp(event.pointer),
-                      onPointerCancel: (PointerCancelEvent event) =>
-                          _onPointerUp(event.pointer),
-                      child: ClipRect(
-                        child: CustomPaint(
-                          size: size,
-                          painter: PracticePainter(
-                            chars: controller.pageChars,
-                            columns: controller.columns,
-                            rows: controller.rows,
-                            mode: mode,
-                            gridStyle: settings.gridStyle,
-                            fontId: settings.fontId,
-                            inkColor: settings.inkColor,
-                            paperColor: settings.paperColor,
-                            inverted: settings.inverted,
-                            gridColor: settings.gridColor,
-                            copyInterleaved: copyInterleaved,
-                            strokeColor: settings.strokeColor,
-                            strokeWidthScale: settings.strokeWidthScale,
-                            strokes: controller.pageStrokes,
-                            currentStroke: controller.currentStroke,
-                            zoomScale: zoomScale,
-                            zoomOffset: zoomOffset,
+                    return RepaintBoundary(
+                      child: Listener(
+                        onPointerDown: (PointerDownEvent event) =>
+                            _onPointerDown(event, size),
+                        onPointerMove: (PointerMoveEvent event) =>
+                            _onPointerMove(event, size),
+                        onPointerUp: (PointerUpEvent event) =>
+                            _onPointerUp(event.pointer),
+                        onPointerCancel: (PointerCancelEvent event) =>
+                            _onPointerUp(event.pointer),
+                        child: ClipRect(
+                          child: CustomPaint(
+                            isComplex: true,
+                            willChange: true,
+                            size: size,
+                            painter: PracticePainter(
+                              chars: controller.pageChars,
+                              columns: controller.columns,
+                              rows: controller.rows,
+                              mode: mode,
+                              gridStyle: settings.gridStyle,
+                              fontId: settings.fontId,
+                              inkColor: settings.inkColor,
+                              paperColor: settings.paperColor,
+                              inverted: settings.inverted,
+                              gridColor: settings.gridColor,
+                              copyInterleaved: copyInterleaved,
+                              strokeColor: settings.strokeColor,
+                              strokeWidthScale: settings.strokeWidthScale,
+                              strokes: controller.pageStrokes,
+                              currentStroke: controller.currentStroke,
+                              zoomScale: zoomScale,
+                              zoomOffset: zoomOffset,
+                            ),
                           ),
                         ),
                       ),

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui show Picture, PictureRecorder;
 
 import 'package:flutter/material.dart';
 
@@ -45,6 +46,10 @@ int gridColorFor(int paper) {
 /// TextPainter 缓存：同一字/字号/字体/颜色复用，书写时不反复排版
 final Map<String, TextPainter> _tpCache = <String, TextPainter>{};
 
+/// 静态页面内容（格线+范字）的 Picture 缓存
+ui.Picture? _pagePicture;
+String? _pagePictureKey;
+
 TextPainter _cachedTextPainter(
     String char, double fontSize, String? fontFamily, Color color) {
   final String key = '$char|$fontSize|$fontFamily|${color.value}';
@@ -70,9 +75,8 @@ TextPainter _cachedTextPainter(
   return tp;
 }
 
-/// 8 开 8 关的虚线段
-void _drawDashedLine(
-    Canvas canvas, Paint paint, Offset from, Offset to) {
+/// 8 开 8 关的虚线段，追加进 Path 统一描边（避免数千次 drawLine 调用）
+void _addDashedPath(Path path, Offset from, Offset to) {
   final double dx = to.dx - from.dx;
   final double dy = to.dy - from.dy;
   final double length = dx * dx + dy * dy;
@@ -92,11 +96,9 @@ void _drawDashedLine(
     final double remain = total - drawn;
     final double step = remain < seg ? remain : seg;
     if (on) {
-      canvas.drawLine(
-        Offset(from.dx + ux * drawn, from.dy + uy * drawn),
-        Offset(from.dx + ux * (drawn + step), from.dy + uy * (drawn + step)),
-        paint,
-      );
+      path.moveTo(from.dx + ux * drawn, from.dy + uy * drawn);
+      path.lineTo(
+          from.dx + ux * (drawn + step), from.dy + uy * (drawn + step));
     }
     drawn += step;
     on = !on;
@@ -174,6 +176,23 @@ class PracticePainter extends CustomPainter {
     final Paint paperPaint = Paint()..color = Color(paper);
     canvas.drawRect(Offset.zero & size, paperPaint);
 
+    // 静态内容（格线+范字）录制成 Picture 缓存：仅在内容变化时重录，
+    // 书写/缩放/弹窗动画只回放，避免每帧数千次绘制调用
+    final String? fontFamily = fontRepo.fontFor(fontId).fontFamily;
+    final String pictureKey = '${chars.join()}|$columns|$rows|${mode.index}'
+        '|${gridStyle.index}|$fontFamily|$inkColor|$paperColor|$inverted'
+        '|$gridColor|$copyInterleaved|${size.width}|${size.height}';
+    if (_pagePicture == null || _pagePictureKey != pictureKey) {
+      _pagePicture?.dispose();
+      final ui.PictureRecorder recorder = ui.PictureRecorder();
+      final Canvas pageCanvas = Canvas(recorder);
+      final PageLayout layout = computePageLayout(size, columns, rows);
+      _drawGrid(pageCanvas, layout, size);
+      _drawGuideChars(pageCanvas, layout, ink, fontFamily);
+      _pagePicture = recorder.endRecording();
+      _pagePictureKey = pictureKey;
+    }
+
     canvas.save();
     canvas.translate(zoomOffset.dx, zoomOffset.dy);
     if (zoomScale != 1.0) {
@@ -183,8 +202,22 @@ class PracticePainter extends CustomPainter {
       canvas.scale(zoomScale, zoomScale);
       canvas.translate(-cx, -cy);
     }
+    canvas.drawPicture(_pagePicture!);
+    for (final Stroke stroke in strokes) {
+      _drawStroke(canvas, stroke, Color(strokeColor), strokeWidthScale);
+    }
+    if (currentStroke != null) {
+      _drawStroke(
+          canvas, currentStroke!, Color(strokeColor), strokeWidthScale);
+    }
+    canvas.restore();
+  }
 
-    final PageLayout layout = computePageLayout(size, columns, rows);
+  void _drawGrid(Canvas canvas, PageLayout layout, Size size) {
+    if (gridStyle == GridStyle.none) {
+      return;
+    }
+    final int paper = inverted ? inkColor : paperColor;
     final int lineColor = gridColor >= 0 ? gridColor : gridColorFor(paper);
     final Paint dashedPaint = Paint()
       ..color = Color(lineColor)
@@ -204,118 +237,101 @@ class PracticePainter extends CustomPainter {
 
     final double gridW = layout.cell * columns;
     final double gridH = layout.cell * rows;
+    // 所有线段合并进少量 Path，把数千次 drawLine 降为个位数 drawPath
+    final Path solidPath = Path();
+    final Path dashedPath = Path();
 
-    _drawGrid(canvas, layout, size, gridW, gridH,
-        dashedPaint, solidPaint, framePaint);
-    _drawGuideChars(canvas, layout, ink);
-    for (final Stroke stroke in strokes) {
-      _drawStroke(canvas, stroke, Color(strokeColor), strokeWidthScale);
-    }
-    if (currentStroke != null) {
-      _drawStroke(
-          canvas, currentStroke!, Color(strokeColor), strokeWidthScale);
-    }
-    canvas.restore();
-  }
-
-  void _drawGrid(Canvas canvas, PageLayout layout, Size size,
-      double gridW, double gridH, Paint dashed, Paint solid, Paint frame) {
-    switch (gridStyle) {
-      case GridStyle.none:
-        return;
-      case GridStyle.heng:
-        for (int r = 0; r <= rows; r++) {
-          final double y = layout.startY + layout.cell * r;
-          canvas.drawLine(
-              Offset(layout.startX, y), Offset(layout.startX + gridW, y),
-              frame);
-        }
-        return;
-      case GridStyle.fang:
-      case GridStyle.tian:
-      case GridStyle.mizi:
-      case GridStyle.jiu:
-        canvas.drawRect(
-          Rect.fromLTWH(
-              layout.startX, layout.startY, gridW, gridH),
-          frame,
-        );
-        for (int c = 1; c < columns; c++) {
-          final double x = layout.startX + layout.cell * c;
-          canvas.drawLine(Offset(x, layout.startY),
-              Offset(x, layout.startY + gridH), solid);
-        }
-        for (int r = 1; r < rows; r++) {
-          final double y = layout.startY + layout.cell * r;
-          canvas.drawLine(Offset(layout.startX, y),
-              Offset(layout.startX + gridW, y), solid);
-        }
-        if (gridStyle == GridStyle.tian || gridStyle == GridStyle.mizi) {
-          for (int c = 0; c < columns; c++) {
-            for (int r = 0; r < rows; r++) {
-              final double cx =
-                  layout.startX + layout.cell * (c + 0.5);
-              _drawDashedLine(
-                  canvas,
-                  dashed,
-                  Offset(cx, layout.startY + layout.cell * r),
-                  Offset(cx, layout.startY + layout.cell * (r + 1)));
-              final double cy =
-                  layout.startY + layout.cell * (r + 0.5);
-              _drawDashedLine(
-                  canvas,
-                  dashed,
-                  Offset(layout.startX + layout.cell * c, cy),
-                  Offset(layout.startX + layout.cell * (c + 1), cy));
-              if (gridStyle == GridStyle.mizi) {
-                _drawDashedLine(
-                    canvas,
-                    dashed,
-                    Offset(layout.startX + layout.cell * c,
-                        layout.startY + layout.cell * r),
-                    Offset(layout.startX + layout.cell * (c + 1),
-                        layout.startY + layout.cell * (r + 1)));
-                _drawDashedLine(
-                    canvas,
-                    dashed,
-                    Offset(layout.startX + layout.cell * (c + 1),
-                        layout.startY + layout.cell * r),
-                    Offset(layout.startX + layout.cell * c,
-                        layout.startY + layout.cell * (r + 1)));
-              }
+    if (gridStyle == GridStyle.heng) {
+      for (int r = 0; r <= rows; r++) {
+        final double y = layout.startY + layout.cell * r;
+        solidPath.moveTo(layout.startX, y);
+        solidPath.lineTo(layout.startX + gridW, y);
+      }
+    } else {
+      canvas.drawRect(
+        Rect.fromLTWH(layout.startX, layout.startY, gridW, gridH),
+        framePaint,
+      );
+      for (int c = 1; c < columns; c++) {
+        final double x = layout.startX + layout.cell * c;
+        solidPath.moveTo(x, layout.startY);
+        solidPath.lineTo(x, layout.startY + gridH);
+      }
+      for (int r = 1; r < rows; r++) {
+        final double y = layout.startY + layout.cell * r;
+        solidPath.moveTo(layout.startX, y);
+        solidPath.lineTo(layout.startX + gridW, y);
+      }
+      if (gridStyle == GridStyle.tian || gridStyle == GridStyle.mizi) {
+        for (int c = 0; c < columns; c++) {
+          for (int r = 0; r < rows; r++) {
+            final double cx =
+                layout.startX + layout.cell * (c + 0.5);
+            _addDashedPath(
+                dashedPath,
+                Offset(cx, layout.startY + layout.cell * r),
+                Offset(cx, layout.startY + layout.cell * (r + 1)));
+            final double cy =
+                layout.startY + layout.cell * (r + 0.5);
+            _addDashedPath(
+                dashedPath,
+                Offset(layout.startX + layout.cell * c, cy),
+                Offset(layout.startX + layout.cell * (c + 1), cy));
+            if (gridStyle == GridStyle.mizi) {
+              _addDashedPath(
+                  dashedPath,
+                  Offset(layout.startX + layout.cell * c,
+                      layout.startY + layout.cell * r),
+                  Offset(layout.startX + layout.cell * (c + 1),
+                      layout.startY + layout.cell * (r + 1)));
+              _addDashedPath(
+                  dashedPath,
+                  Offset(layout.startX + layout.cell * (c + 1),
+                      layout.startY + layout.cell * r),
+                  Offset(layout.startX + layout.cell * c,
+                      layout.startY + layout.cell * (r + 1)));
             }
           }
         }
-        if (gridStyle == GridStyle.jiu) {
-          for (int c = 0; c < columns; c++) {
-            for (int r = 0; r < rows; r++) {
-              for (int t = 1; t <= 2; t++) {
-                final double fx =
-                    layout.startX + layout.cell * (c + t / 3);
-                _drawDashedLine(
-                    canvas,
-                    dashed,
-                    Offset(fx, layout.startY + layout.cell * r),
-                    Offset(fx, layout.startY + layout.cell * (r + 1)));
-                final double fy =
-                    layout.startY + layout.cell * (r + t / 3);
-                _drawDashedLine(
-                    canvas,
-                    dashed,
-                    Offset(layout.startX + layout.cell * c, fy),
-                    Offset(layout.startX + layout.cell * (c + 1), fy));
-              }
+      }
+      if (gridStyle == GridStyle.jiu) {
+        for (int c = 0; c < columns; c++) {
+          for (int r = 0; r < rows; r++) {
+            for (int t = 1; t <= 2; t++) {
+              final double fx =
+                  layout.startX + layout.cell * (c + t / 3);
+              _addDashedPath(
+                  dashedPath,
+                  Offset(fx, layout.startY + layout.cell * r),
+                  Offset(fx, layout.startY + layout.cell * (r + 1)));
+              final double fy =
+                  layout.startY + layout.cell * (r + t / 3);
+              _addDashedPath(
+                  dashedPath,
+                  Offset(layout.startX + layout.cell * c, fy),
+                  Offset(layout.startX + layout.cell * (c + 1), fy));
             }
           }
         }
+      }
+    }
+    if (solidPath.getBounds().isEmpty && gridStyle != GridStyle.heng) {
+      // 无实线段时跳过
+    } else {
+      canvas.drawPath(solidPath, solidPaint);
+    }
+    if (dashedPath.getBounds().isEmpty) {
+      // 无虚线段
+    } else {
+      canvas.drawPath(dashedPath, dashedPaint);
     }
   }
 
-  void _drawGuideChars(Canvas canvas, PageLayout layout, int ink) {
+  void _drawGuideChars(
+      Canvas canvas, PageLayout layout, int ink, String? fontFamily) {
     if (mode == PracticeMode.free) {
       return;
     }
-    final String? fontFamily = fontRepo.fontFor(fontId).fontFamily;
     if (mode == PracticeMode.copy && copyInterleaved && rows > 1) {
       // 隔行临摹：偶数行画半透明范本，奇数行留白对照书写
       final Color modelColor =
