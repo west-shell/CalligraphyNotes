@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.weshell.calligraphy_notes_flutter">
+    package="com.weshell.calligraphynotes">
    <application
-        android:label="calligraphy_notes_flutter"
+        android:label="CalligraphyNotes"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

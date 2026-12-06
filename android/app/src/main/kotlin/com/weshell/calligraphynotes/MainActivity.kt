@@ -1,4 +1,4 @@
-package com.weshell.calligraphy_notes_flutter
+package com.weshell.calligraphynotes
 
 import io.flutter.embedding.android.FlutterActivity
 

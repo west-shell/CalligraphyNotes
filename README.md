@@ -1,4 +1,4 @@
-# calligraphy_notes_flutter
+# CalligraphyNotes
 
 A new Flutter project.
 

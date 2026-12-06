@@ -1,6 +1,6 @@
 {
   "app": {
-    "bundleName": "com.weshell.calligraphy_notes_flutter",
+    "bundleName": "com.weshell.calligraphynotes",
     "vendor": "example",
     "versionCode": 1,
     "versionName": "1.0.0",
