@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 
+import 'models.dart';
 import 'screens/fonts_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/placeholder_screens.dart';
+import 'screens/settings_screen.dart';
+import 'settings_store.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await settings.load();
   runApp(const CalligraphyApp());
 }
 
@@ -14,15 +19,43 @@ class CalligraphyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'CalligraphyNotes',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        primarySwatch: Colors.brown,
-        useMaterial3: false,
-      ),
-      home: const AppShell(),
+    return AnimatedBuilder(
+      animation: settings,
+      builder: (BuildContext context, Widget? child) {
+        return MaterialApp(
+          title: 'CalligraphyNotes',
+          debugShowCheckedModeBanner: false,
+          theme: _buildTheme(Brightness.light),
+          darkTheme: _buildTheme(Brightness.dark),
+          themeMode: _materialThemeMode(settings.themeMode),
+          home: child,
+        );
+      },
+      child: const AppShell(),
     );
+  }
+
+  static ThemeData _buildTheme(Brightness brightness) {
+    final bool dark = brightness == Brightness.dark;
+    return ThemeData(
+      primarySwatch: Colors.brown,
+      brightness: brightness,
+      useMaterial3: false,
+      scaffoldBackgroundColor:
+          dark ? const Color(0xFF171310) : const Color(0xFFFAF6EE),
+      cardColor: dark ? const Color(0xFF241E19) : Colors.white,
+    );
+  }
+
+  static ThemeMode _materialThemeMode(AppThemeMode mode) {
+    switch (mode) {
+      case AppThemeMode.light:
+        return ThemeMode.light;
+      case AppThemeMode.dark:
+        return ThemeMode.dark;
+      case AppThemeMode.system:
+        return ThemeMode.system;
+    }
   }
 }
 

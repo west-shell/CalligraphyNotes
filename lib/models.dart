@@ -57,6 +57,16 @@ enum GridStyle {
   const GridStyle(this.label);
 }
 
+enum AppThemeMode {
+  system('跟随系统'),
+  light('浅色'),
+  dark('深色');
+
+  final String label;
+
+  const AppThemeMode(this.label);
+}
+
 /// 解析诗文 JSON：content 优先，其次 list 数组逐行拼接
 List<PoemItem> decodePoems(String raw) {
   final List<dynamic> list = jsonDecode(raw) as List<dynamic>;

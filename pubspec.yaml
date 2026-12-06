@@ -36,6 +36,10 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.2
 
+  # 设置持久化：ohos 平台由 shared_preferences_ohos 提供 implements 实现
+  shared_preferences: ^2.2.0
+  shared_preferences_ohos: ^2.2.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

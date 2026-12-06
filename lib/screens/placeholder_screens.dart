@@ -11,15 +11,3 @@ class HistoryScreen extends StatelessWidget {
     );
   }
 }
-
-/// 设置页（占位，持久化设置下一阶段迁移）
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(
-      child: Text('设置功能迁移中，敬请期待'),
-    );
-  }
-}
