@@ -110,10 +110,10 @@ class _PracticeScreenState extends State<PracticeScreen> {
   }
 
   void _onPointerDown(PointerDownEvent event, Size size) {
-    _pointers[event.pointer] = event.position;
+    _pointers[event.pointer] = event.localPosition;
     _pressures[event.pointer] = event.pressure;
     if (_pointers.length == 1 && !_isZooming) {
-      controller.beginStroke(_toPage(event.position, size),
+      controller.beginStroke(_toPage(event.localPosition, size),
           pressure: event.pressure);
     } else if (_pointers.length >= 2) {
       if (!_isZooming) {
@@ -130,7 +130,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     if (!_pointers.containsKey(event.pointer)) {
       return;
     }
-    _pointers[event.pointer] = event.position;
+    _pointers[event.pointer] = event.localPosition;
     _pressures[event.pointer] = event.pressure;
     if (_pointers.length >= 2) {
       if (!_isZooming) {
@@ -159,7 +159,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
         _baselineCentroid = centroid;
       }
     } else if (!_isZooming) {
-      controller.extendStroke(_toPage(event.position, size),
+      controller.extendStroke(_toPage(event.localPosition, size),
           pressure: event.pressure);
     }
   }
