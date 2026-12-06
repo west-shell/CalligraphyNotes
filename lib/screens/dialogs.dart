@@ -1,0 +1,554 @@
+﻿import 'package:flutter/material.dart';
+
+import '../font_repository.dart';
+import '../models.dart';
+
+class ColorPreset {
+  final String name;
+  final int color;
+
+  const ColorPreset(this.name, this.color);
+}
+
+/// 练字常用墨色
+const List<ColorPreset> inkPresets = <ColorPreset>[
+  ColorPreset('墨黑', 0xFF1C1A18),
+  ColorPreset('深灰', 0xFF4A4A4A),
+  ColorPreset('朱红', 0xFFC62828),
+  ColorPreset('橘红', 0xFFE65100),
+  ColorPreset('赭石', 0xFF795548),
+  ColorPreset('藤黄', 0xFFC99700),
+  ColorPreset('竹青', 0xFF2E7D32),
+  ColorPreset('松绿', 0xFF00695C),
+  ColorPreset('花青', 0xFF1565C0),
+  ColorPreset('群青', 0xFF283593),
+  ColorPreset('紫毫', 0xFF6A1B9A),
+  ColorPreset('霜白', 0xFFF5F5F5),
+];
+
+const List<ColorPreset> paperPresets = <ColorPreset>[
+  ColorPreset('宣纸白', 0xFFFAF7EF),
+  ColorPreset('米色', 0xFFF5EFE0),
+  ColorPreset('毛边黄', 0xFFEFE3C2),
+  ColorPreset('淡青', 0xFFEAF2EC),
+  ColorPreset('藕荷', 0xFFF3EDEA),
+  ColorPreset('深灰', 0xFF2E2B28),
+  ColorPreset('墨黑', 0xFF1C1A18),
+  ColorPreset('靛蓝', 0xFF1F2A44),
+];
+
+/// 格线颜色预设：-1 表示自动（跟随纸色明暗）
+const List<int> gridColorChoices = <int>[
+  0xFFC62828,
+  0xFFE65100,
+  0xFF9C7A50,
+  0xFF9E9E9E,
+  0xFF1565C0,
+  0xFF2E7D32,
+  0xFF212121,
+  0xFFF5F5F5,
+];
+
+/// 设置弹窗通用骨架：全屏遮罩 + 居中卡片 + 取消/确定
+class SettingsDialog extends StatelessWidget {
+  final String title;
+  final VoidCallback onConfirm;
+  final VoidCallback onCancel;
+  final Widget content;
+
+  const SettingsDialog({
+    super.key,
+    required this.title,
+    required this.onConfirm,
+    required this.onCancel,
+    required this.content,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onCancel,
+      child: Container(
+        color: Colors.black54,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        child: GestureDetector(
+          onTap: () {},
+          child: Material(
+            borderRadius: BorderRadius.circular(12),
+            elevation: 8,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(title,
+                          style: Theme.of(context).textTheme.subtitle1),
+                      const SizedBox(height: 16),
+                      content,
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: <Widget>[
+                          TextButton(
+                              onPressed: onCancel,
+                              child: const Text('取消')),
+                          TextButton(
+                              onPressed: onConfirm,
+                              child: const Text('确定')),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ColorSwatch extends StatelessWidget {
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const ColorSwatch({
+    super.key,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bool light = color.computeLuminance() > 0.5;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color,
+          border: Border.all(
+            width: selected ? 3 : 1.5,
+            color: selected
+                ? Theme.of(context).colorScheme.primary
+                : (light ? Colors.black45 : Colors.white54),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class PaletteGrid extends StatelessWidget {
+  final List<int> colors;
+  final int selectedColor;
+  final ValueChanged<int> onSelect;
+  final bool showName;
+
+  const PaletteGrid({
+    super.key,
+    required this.colors,
+    required this.selectedColor,
+    required this.onSelect,
+    this.showName = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: showName ? 14 : 8,
+      children: <Widget>[
+        for (final int value in colors)
+          showName
+              ? SizedBox(
+                  width: 76,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      ColorSwatch(
+                        color: Color(value),
+                        selected: value == selectedColor,
+                        onTap: () => onSelect(value),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _presetName(value),
+                        style: const TextStyle(fontSize: 11),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                )
+              : ColorSwatch(
+                  color: Color(value),
+                  selected: value == selectedColor,
+                  onTap: () => onSelect(value),
+                ),
+      ],
+    );
+  }
+
+  String _presetName(int value) {
+    for (final ColorPreset preset in inkPresets) {
+      if (preset.color == value) {
+        return preset.name;
+      }
+    }
+    for (final ColorPreset preset in paperPresets) {
+      if (preset.color == value) {
+        return preset.name;
+      }
+    }
+    return '';
+  }
+}
+
+Future<T?> showSettingsDialog<T>({
+  required BuildContext context,
+  required String title,
+  required WidgetBuilder content,
+  T? Function()? onConfirm,
+}) {
+  return showDialog<T>(
+    context: context,
+    barrierColor: Colors.transparent,
+    builder: (BuildContext dialogContext) {
+      return SettingsDialog(
+        title: title,
+        onCancel: () => Navigator.of(dialogContext).pop(),
+        onConfirm: () {
+          Navigator.of(dialogContext).pop(onConfirm?.call());
+        },
+        content: Builder(builder: content),
+      );
+    },
+  );
+}
+
+/// 选择字体
+Future<String?> showFontPickerDialog(
+    BuildContext context, String selectedFontId) {
+  String draft = selectedFontId;
+  return showSettingsDialog<String>(
+    context: context,
+    title: '选择字体',
+    content: (BuildContext dialogContext) {
+      return StatefulBuilder(
+        builder: (BuildContext context, void Function(void Function()) setState) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final FontInfo font in FontRepository.fonts)
+                InkWell(
+                  onTap: () => setState(() => draft = font.id),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: <Widget>[
+                        Radio<String>(
+                          value: font.id,
+                          groupValue: draft,
+                          onChanged: (String? value) =>
+                              setState(() => draft = value ?? draft),
+                        ),
+                        Text(font.displayName),
+                        if (font.fontFamily != null) ...<Widget>[
+                          const SizedBox(width: 8),
+                          Text(
+                            '永和九年',
+                            style: TextStyle(
+                                fontFamily: font.fontFamily,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withOpacity(0.5)),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      );
+    },
+    onConfirm: () => draft,
+  );
+}
+
+/// 选择墨色
+Future<int?> showInkColorPickerDialog(
+    BuildContext context, int selectedColor) {
+  int draft = selectedColor;
+  return showSettingsDialog<int>(
+    context: context,
+    title: '选择墨色',
+    content: (BuildContext dialogContext) {
+      return StatefulBuilder(
+        builder: (BuildContext context, void Function(void Function()) setState) {
+          return PaletteGrid(
+            colors: <int>[for (final ColorPreset p in inkPresets) p.color],
+            selectedColor: draft,
+            onSelect: (int value) => setState(() => draft = value),
+          );
+        },
+      );
+    },
+    onConfirm: () => draft,
+  );
+}
+
+/// 选择纸色
+Future<int?> showPaperPickerDialog(
+    BuildContext context, int selectedColor) {
+  int draft = selectedColor;
+  return showSettingsDialog<int>(
+    context: context,
+    title: '选择纸色',
+    content: (BuildContext dialogContext) {
+      return StatefulBuilder(
+        builder: (BuildContext context, void Function(void Function()) setState) {
+          return SizedBox(
+            width: 300,
+            child: PaletteGrid(
+              colors: <int>[for (final ColorPreset p in paperPresets) p.color],
+              selectedColor: draft,
+              onSelect: (int value) => setState(() => draft = value),
+              showName: true,
+            ),
+          );
+        },
+      );
+    },
+    onConfirm: () => draft,
+  );
+}
+
+class BrushResult {
+  final int color;
+  final double widthScale;
+  final bool speedWidth;
+  final bool pressureWidth;
+
+  const BrushResult(
+      this.color, this.widthScale, this.speedWidth, this.pressureWidth);
+}
+
+/// 笔迹设置
+Future<BrushResult?> showBrushSettingsDialog(
+    BuildContext context,
+    int strokeColor,
+    double widthScale,
+    bool speedWidth,
+    bool pressureWidth) {
+  int draftColor = strokeColor;
+  double draftWidth = widthScale;
+  bool draftSpeed = speedWidth;
+  bool draftPressure = pressureWidth;
+  return showSettingsDialog<BrushResult>(
+    context: context,
+    title: '笔迹设置',
+    content: (BuildContext dialogContext) {
+      return StatefulBuilder(
+        builder: (BuildContext context, void Function(void Function()) setState) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text('笔画粗细：${draftWidth.toStringAsFixed(1)}x'),
+              Slider(
+                value: draftWidth,
+                min: 0.4,
+                max: 3,
+                onChanged: (double value) =>
+                    setState(() => draftWidth = value),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('快慢调节粗细'),
+                value: draftSpeed,
+                onChanged: (bool value) => setState(() => draftSpeed = value),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('压感调节粗细'),
+                value: draftPressure,
+                onChanged: (bool value) =>
+                    setState(() => draftPressure = value),
+              ),
+              const SizedBox(height: 12),
+              const Text('笔迹颜色'),
+              const SizedBox(height: 8),
+              PaletteGrid(
+                colors: <int>[for (final ColorPreset p in inkPresets) p.color],
+                selectedColor: draftColor,
+                onSelect: (int value) => setState(() => draftColor = value),
+              ),
+            ],
+          );
+        },
+      );
+    },
+    onConfirm: () => BrushResult(draftColor, draftWidth, draftSpeed, draftPressure),
+  );
+}
+
+class LayoutResult {
+  final GridStyle gridStyle;
+  final int columns;
+  final int rows;
+  final int gridColor;
+
+  const LayoutResult(
+      this.gridStyle, this.columns, this.rows, this.gridColor);
+}
+
+/// 排版设置
+Future<LayoutResult?> showLayoutSettingsDialog(
+    BuildContext context,
+    bool singleMode,
+    GridStyle gridStyle,
+    int columns,
+    int rows,
+    int gridColor) {
+  GridStyle draftStyle = gridStyle;
+  int draftColumns = columns;
+  int draftRows = rows;
+  int draftGridColor = gridColor;
+  return showSettingsDialog<LayoutResult>(
+    context: context,
+    title: '排版设置',
+    content: (BuildContext dialogContext) {
+      return StatefulBuilder(
+        builder: (BuildContext context, void Function(void Function()) setState) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (!singleMode) ...<Widget>[
+                Text('每行字数：$draftColumns'),
+                Slider(
+                  value: draftColumns.toDouble(),
+                  min: 1,
+                  max: 20,
+                  divisions: 19,
+                  onChanged: (double value) =>
+                      setState(() => draftColumns = value.round()),
+                ),
+                const SizedBox(height: 8),
+                Text('每页行数：$draftRows'),
+                Slider(
+                  value: draftRows.toDouble(),
+                  min: 4,
+                  max: 20,
+                  divisions: 16,
+                  onChanged: (double value) =>
+                      setState(() => draftRows = value.round()),
+                ),
+                const SizedBox(height: 8),
+              ],
+              const Text('格线样式'),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: <Widget>[
+                  for (final GridStyle style in GridStyle.values)
+                    ChoiceChip(
+                      label: Text(style.label),
+                      selected: style == draftStyle,
+                      onSelected: (_) => setState(() => draftStyle = style),
+                    ),
+                ],
+              ),
+              if (draftStyle != GridStyle.none) ...<Widget>[
+                const SizedBox(height: 16),
+                const Text('格线颜色'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    ChoiceChip(
+                      label: const Text('自动'),
+                      selected: draftGridColor < 0,
+                      onSelected: (_) => setState(() => draftGridColor = -1),
+                    ),
+                    for (final int value in gridColorChoices)
+                      ColorSwatch(
+                        color: Color(value),
+                        selected: value == draftGridColor,
+                        onTap: () => setState(() => draftGridColor = value),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          );
+        },
+      );
+    },
+    onConfirm: () => LayoutResult(draftStyle, draftColumns, draftRows, draftGridColor),
+  );
+}
+
+/// 临摹方式
+Future<CopyLayout?> showCopyLayoutDialog(
+    BuildContext context, CopyLayout copyLayout) {
+  CopyLayout draft = copyLayout;
+  return showSettingsDialog<CopyLayout>(
+    context: context,
+    title: '临摹方式',
+    content: (BuildContext dialogContext) {
+      return StatefulBuilder(
+        builder: (BuildContext context, void Function(void Function()) setState) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final CopyLayout layout in CopyLayout.values)
+                InkWell(
+                  onTap: () => setState(() => draft = layout),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: <Widget>[
+                        Radio<CopyLayout>(
+                          value: layout,
+                          groupValue: draft,
+                          onChanged: (CopyLayout? value) =>
+                              setState(() => draft = value ?? draft),
+                        ),
+                        Text(layout.label),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                draft == CopyLayout.interleaved
+                    ? '范本行与书写行上下相邻，对照书写'
+                    : '每格左上角显示缩小范字，整格留白书写',
+                style: Theme.of(context).textTheme.caption,
+              ),
+            ],
+          );
+        },
+      );
+    },
+    onConfirm: () => draft,
+  );
+}
