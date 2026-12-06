@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../font_repository.dart';
 import '../settings_store.dart';
+import '../smooth_scroll.dart';
+
+final SmoothScrollController fontsScroll = SmoothScrollController();
 
 /// 字体页：卡片预览 + 点选切换当前字体
 class FontsScreen extends StatelessWidget {
@@ -13,6 +16,7 @@ class FontsScreen extends StatelessWidget {
       animation: settings,
       builder: (BuildContext context, Widget? child) {
         return ListView(
+          controller: fontsScroll,
           padding: const EdgeInsets.all(12),
           children: <Widget>[
             for (final FontInfo font in FontRepository.fonts)

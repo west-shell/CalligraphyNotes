@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../content_repository.dart';
 import '../models.dart';
+import '../smooth_scroll.dart';
 import 'home_screen.dart' show navigateToPractice;
+
+/// 全局共享：文库 9 个分类列表的平滑滚轮控制器（多 position 可共存）
+final SmoothScrollController libraryScroll = SmoothScrollController();
 
 /// 文库：分类 Tab + 诗文列表
 class LibraryScreen extends StatelessWidget {
@@ -55,6 +59,7 @@ class _CategoryList extends StatelessWidget {
           return const Center(child: Text('暂无内容'));
         }
         return ListView.separated(
+          controller: libraryScroll,
           itemCount: poems.length,
           separatorBuilder: (BuildContext context, int index) =>
               const Divider(height: 1),

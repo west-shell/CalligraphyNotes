@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../content_repository.dart';
 import '../models.dart';
+import '../smooth_scroll.dart';
 import 'practice_screen.dart';
 
 void navigateToPractice(BuildContext context, String text, bool single) {
@@ -22,6 +23,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late Future<PoemItem> _daily;
   final TextEditingController _input = TextEditingController();
+  final SmoothScrollController _scroll = SmoothScrollController();
 
   @override
   void initState() {
@@ -32,12 +34,14 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _input.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return ListView(
+      controller: _scroll,
       padding: const EdgeInsets.all(16),
       children: <Widget>[
         Text('今日一帖',

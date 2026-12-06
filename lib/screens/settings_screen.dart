@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../font_repository.dart';
 import '../models.dart';
 import '../settings_store.dart';
+import '../smooth_scroll.dart';
 import 'dialogs.dart';
+
+final SmoothScrollController settingsScroll = SmoothScrollController();
 
 /// 设置页：外观主题 / 反色模式 / 练字默认设置（SharedPreferences 持久化）
 class SettingsScreen extends StatelessWidget {
@@ -16,6 +19,7 @@ class SettingsScreen extends StatelessWidget {
       builder: (BuildContext context, Widget? child) {
         final ThemeData theme = Theme.of(context);
         return ListView(
+          controller: settingsScroll,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           children: <Widget>[
             Padding(
