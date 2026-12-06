@@ -58,10 +58,14 @@ class SettingsScreen extends StatelessWidget {
             _SettingRow(
               title: '字体',
               onClick: () async {
-                final String? id =
-                    await showFontPickerDialog(context, settings.fontId);
-                if (id != null) {
-                  settings.setFontId(id);
+                final String original = settings.fontId;
+                final String? id = await showFontPickerDialog(
+                  context,
+                  settings.fontId,
+                  onPreview: (String value) => settings.setFontId(value),
+                );
+                if (id == null) {
+                  settings.setFontId(original);
                 }
               },
               trailing: _ArrowTrailing(fontRepo.displayNameFor(settings.fontId)),
@@ -70,10 +74,14 @@ class SettingsScreen extends StatelessWidget {
             _SettingRow(
               title: '墨色',
               onClick: () async {
-                final int? color =
-                    await showInkColorPickerDialog(context, settings.inkColor);
-                if (color != null) {
-                  settings.setInkColor(color);
+                final int original = settings.inkColor;
+                final int? color = await showInkColorPickerDialog(
+                  context,
+                  settings.inkColor,
+                  onPreview: (int value) => settings.setInkColor(value),
+                );
+                if (color == null) {
+                  settings.setInkColor(original);
                 }
               },
               trailing: _ColorDotTrailing(color: settings.inkColor),
@@ -82,10 +90,14 @@ class SettingsScreen extends StatelessWidget {
             _SettingRow(
               title: '纸色',
               onClick: () async {
-                final int? color =
-                    await showPaperPickerDialog(context, settings.paperColor);
-                if (color != null) {
-                  settings.setPaperColor(color);
+                final int original = settings.paperColor;
+                final int? color = await showPaperPickerDialog(
+                  context,
+                  settings.paperColor,
+                  onPreview: (int value) => settings.setPaperColor(value),
+                );
+                if (color == null) {
+                  settings.setPaperColor(original);
                 }
               },
               trailing: _ColorDotTrailing(color: settings.paperColor),
@@ -94,18 +106,27 @@ class SettingsScreen extends StatelessWidget {
             _SettingRow(
               title: '笔迹',
               onClick: () async {
+                final BrushResult original = BrushResult(
+                    settings.strokeColor,
+                    settings.strokeWidthScale,
+                    settings.speedWidth,
+                    settings.pressureWidth);
+                void apply(BrushResult r) {
+                  settings.setStrokeColor(r.color);
+                  settings.setStrokeWidthScale(r.widthScale);
+                  settings.setSpeedWidth(r.speedWidth);
+                  settings.setPressureWidth(r.pressureWidth);
+                }
                 final BrushResult? result = await showBrushSettingsDialog(
                   context,
                   settings.strokeColor,
                   settings.strokeWidthScale,
                   settings.speedWidth,
                   settings.pressureWidth,
+                  onPreview: apply,
                 );
-                if (result != null) {
-                  settings.setStrokeColor(result.color);
-                  settings.setStrokeWidthScale(result.widthScale);
-                  settings.setSpeedWidth(result.speedWidth);
-                  settings.setPressureWidth(result.pressureWidth);
+                if (result == null) {
+                  apply(original);
                 }
               },
               trailing: Row(
@@ -125,6 +146,17 @@ class SettingsScreen extends StatelessWidget {
             _SettingRow(
               title: '排版',
               onClick: () async {
+                final LayoutResult original = LayoutResult(
+                    settings.gridStyle,
+                    settings.columns,
+                    settings.rows,
+                    settings.gridColor);
+                void apply(LayoutResult r) {
+                  settings.setGridStyle(r.gridStyle);
+                  settings.setColumns(r.columns);
+                  settings.setRows(r.rows);
+                  settings.setGridColor(r.gridColor);
+                }
                 final LayoutResult? result = await showLayoutSettingsDialog(
                   context,
                   false,
@@ -132,12 +164,10 @@ class SettingsScreen extends StatelessWidget {
                   settings.columns,
                   settings.rows,
                   settings.gridColor,
+                  onPreview: apply,
                 );
-                if (result != null) {
-                  settings.setGridStyle(result.gridStyle);
-                  settings.setColumns(result.columns);
-                  settings.setRows(result.rows);
-                  settings.setGridColor(result.gridColor);
+                if (result == null) {
+                  apply(original);
                 }
               },
               trailing: _ArrowTrailing(

@@ -238,8 +238,9 @@ Future<T?> showSettingsDialog<T>({
 }
 
 /// 选择字体
-Future<String?> showFontPickerDialog(
-    BuildContext context, String selectedFontId) {
+Future<String?> showFontPickerDialog(BuildContext context,
+    String selectedFontId,
+    {ValueChanged<String>? onPreview}) {
   String draft = selectedFontId;
   return showSettingsDialog<String>(
     context: context,
@@ -247,12 +248,16 @@ Future<String?> showFontPickerDialog(
     content: (BuildContext dialogContext) {
       return StatefulBuilder(
         builder: (BuildContext context, void Function(void Function()) setState) {
+          void update(String value) {
+            setState(() => draft = value);
+            onPreview?.call(draft);
+          }
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               for (final FontInfo font in FontRepository.fonts)
                 InkWell(
-                  onTap: () => setState(() => draft = font.id),
+                  onTap: () => update(font.id),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
@@ -261,7 +266,7 @@ Future<String?> showFontPickerDialog(
                           value: font.id,
                           groupValue: draft,
                           onChanged: (String? value) =>
-                              setState(() => draft = value ?? draft),
+                              update(value ?? draft),
                         ),
                         Text(font.displayName),
                         if (font.fontFamily != null) ...<Widget>[
@@ -290,8 +295,8 @@ Future<String?> showFontPickerDialog(
 }
 
 /// 选择墨色
-Future<int?> showInkColorPickerDialog(
-    BuildContext context, int selectedColor) {
+Future<int?> showInkColorPickerDialog(BuildContext context, int selectedColor,
+    {ValueChanged<int>? onPreview}) {
   int draft = selectedColor;
   return showSettingsDialog<int>(
     context: context,
@@ -302,7 +307,10 @@ Future<int?> showInkColorPickerDialog(
           return PaletteGrid(
             colors: <int>[for (final ColorPreset p in inkPresets) p.color],
             selectedColor: draft,
-            onSelect: (int value) => setState(() => draft = value),
+            onSelect: (int value) {
+              setState(() => draft = value);
+              onPreview?.call(draft);
+            },
           );
         },
       );
@@ -312,8 +320,8 @@ Future<int?> showInkColorPickerDialog(
 }
 
 /// 选择纸色
-Future<int?> showPaperPickerDialog(
-    BuildContext context, int selectedColor) {
+Future<int?> showPaperPickerDialog(BuildContext context, int selectedColor,
+    {ValueChanged<int>? onPreview}) {
   int draft = selectedColor;
   return showSettingsDialog<int>(
     context: context,
@@ -326,7 +334,10 @@ Future<int?> showPaperPickerDialog(
             child: PaletteGrid(
               colors: <int>[for (final ColorPreset p in paperPresets) p.color],
               selectedColor: draft,
-              onSelect: (int value) => setState(() => draft = value),
+              onSelect: (int value) {
+                setState(() => draft = value);
+                onPreview?.call(draft);
+              },
               showName: true,
             ),
           );
@@ -353,7 +364,8 @@ Future<BrushResult?> showBrushSettingsDialog(
     int strokeColor,
     double widthScale,
     bool speedWidth,
-    bool pressureWidth) {
+    bool pressureWidth,
+    {ValueChanged<BrushResult>? onPreview}) {
   int draftColor = strokeColor;
   double draftWidth = widthScale;
   bool draftSpeed = speedWidth;
@@ -364,6 +376,10 @@ Future<BrushResult?> showBrushSettingsDialog(
     content: (BuildContext dialogContext) {
       return StatefulBuilder(
         builder: (BuildContext context, void Function(void Function()) setState) {
+          void apply() {
+            onPreview?.call(BrushResult(
+                draftColor, draftWidth, draftSpeed, draftPressure));
+          }
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -373,21 +389,28 @@ Future<BrushResult?> showBrushSettingsDialog(
                 value: draftWidth,
                 min: 0.4,
                 max: 3,
-                onChanged: (double value) =>
-                    setState(() => draftWidth = value),
+                onChanged: (double value) {
+                  setState(() => draftWidth = value);
+                  apply();
+                },
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('快慢调节粗细'),
                 value: draftSpeed,
-                onChanged: (bool value) => setState(() => draftSpeed = value),
+                onChanged: (bool value) {
+                  setState(() => draftSpeed = value);
+                  apply();
+                },
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('压感调节粗细'),
                 value: draftPressure,
-                onChanged: (bool value) =>
-                    setState(() => draftPressure = value),
+                onChanged: (bool value) {
+                  setState(() => draftPressure = value);
+                  apply();
+                },
               ),
               const SizedBox(height: 12),
               const Text('笔迹颜色'),
@@ -395,7 +418,10 @@ Future<BrushResult?> showBrushSettingsDialog(
               PaletteGrid(
                 colors: <int>[for (final ColorPreset p in inkPresets) p.color],
                 selectedColor: draftColor,
-                onSelect: (int value) => setState(() => draftColor = value),
+                onSelect: (int value) {
+                  setState(() => draftColor = value);
+                  apply();
+                },
               ),
             ],
           );
@@ -423,7 +449,8 @@ Future<LayoutResult?> showLayoutSettingsDialog(
     GridStyle gridStyle,
     int columns,
     int rows,
-    int gridColor) {
+    int gridColor,
+    {ValueChanged<LayoutResult>? onPreview}) {
   GridStyle draftStyle = gridStyle;
   int draftColumns = columns;
   int draftRows = rows;
@@ -434,6 +461,10 @@ Future<LayoutResult?> showLayoutSettingsDialog(
     content: (BuildContext dialogContext) {
       return StatefulBuilder(
         builder: (BuildContext context, void Function(void Function()) setState) {
+          void apply() {
+            onPreview?.call(LayoutResult(
+                draftStyle, draftColumns, draftRows, draftGridColor));
+          }
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -445,8 +476,10 @@ Future<LayoutResult?> showLayoutSettingsDialog(
                   min: 1,
                   max: 20,
                   divisions: 19,
-                  onChanged: (double value) =>
-                      setState(() => draftColumns = value.round()),
+                  onChanged: (double value) {
+                    setState(() => draftColumns = value.round());
+                    apply();
+                  },
                 ),
                 const SizedBox(height: 8),
                 Text('每页行数：$draftRows'),
@@ -455,8 +488,10 @@ Future<LayoutResult?> showLayoutSettingsDialog(
                   min: 4,
                   max: 20,
                   divisions: 16,
-                  onChanged: (double value) =>
-                      setState(() => draftRows = value.round()),
+                  onChanged: (double value) {
+                    setState(() => draftRows = value.round());
+                    apply();
+                  },
                 ),
                 const SizedBox(height: 8),
               ],
@@ -470,7 +505,10 @@ Future<LayoutResult?> showLayoutSettingsDialog(
                     ChoiceChip(
                       label: Text(style.label),
                       selected: style == draftStyle,
-                      onSelected: (_) => setState(() => draftStyle = style),
+                      onSelected: (_) {
+                        setState(() => draftStyle = style);
+                        apply();
+                      },
                     ),
                 ],
               ),
@@ -486,13 +524,19 @@ Future<LayoutResult?> showLayoutSettingsDialog(
                     ChoiceChip(
                       label: const Text('自动'),
                       selected: draftGridColor < 0,
-                      onSelected: (_) => setState(() => draftGridColor = -1),
+                      onSelected: (_) {
+                        setState(() => draftGridColor = -1);
+                        apply();
+                      },
                     ),
                     for (final int value in gridColorChoices)
                       ColorSwatch(
                         color: Color(value),
                         selected: value == draftGridColor,
-                        onTap: () => setState(() => draftGridColor = value),
+                        onTap: () {
+                          setState(() => draftGridColor = value);
+                          apply();
+                        },
                       ),
                   ],
                 ),
@@ -508,7 +552,8 @@ Future<LayoutResult?> showLayoutSettingsDialog(
 
 /// 临摹方式
 Future<CopyLayout?> showCopyLayoutDialog(
-    BuildContext context, CopyLayout copyLayout) {
+    BuildContext context, CopyLayout copyLayout,
+    {ValueChanged<CopyLayout>? onPreview}) {
   CopyLayout draft = copyLayout;
   return showSettingsDialog<CopyLayout>(
     context: context,
@@ -516,12 +561,16 @@ Future<CopyLayout?> showCopyLayoutDialog(
     content: (BuildContext dialogContext) {
       return StatefulBuilder(
         builder: (BuildContext context, void Function(void Function()) setState) {
+          void update(CopyLayout value) {
+            setState(() => draft = value);
+            onPreview?.call(draft);
+          }
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               for (final CopyLayout layout in CopyLayout.values)
                 InkWell(
-                  onTap: () => setState(() => draft = layout),
+                  onTap: () => update(layout),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
@@ -530,7 +579,7 @@ Future<CopyLayout?> showCopyLayoutDialog(
                           value: layout,
                           groupValue: draft,
                           onChanged: (CopyLayout? value) =>
-                              setState(() => draft = value ?? draft),
+                              update(value ?? draft),
                         ),
                         Text(layout.label),
                       ],

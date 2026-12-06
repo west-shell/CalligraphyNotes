@@ -181,67 +181,98 @@ class _PracticeScreenState extends State<PracticeScreen> {
   }
 
   Future<void> _pickFont() async {
-    final String? id =
-        await showFontPickerDialog(context, settings.fontId);
-    if (id != null) {
-      settings.setFontId(id);
+    final String original = settings.fontId;
+    final String? id = await showFontPickerDialog(
+      context,
+      settings.fontId,
+      onPreview: (String value) => settings.setFontId(value),
+    );
+    if (id == null) {
+      settings.setFontId(original);
     }
   }
 
   Future<void> _pickInk() async {
-    final int? color =
-        await showInkColorPickerDialog(context, settings.inkColor);
-    if (color != null) {
-      settings.setInkColor(color);
+    final int original = settings.inkColor;
+    final int? color = await showInkColorPickerDialog(
+      context,
+      settings.inkColor,
+      onPreview: (int value) => settings.setInkColor(value),
+    );
+    if (color == null) {
+      settings.setInkColor(original);
     }
   }
 
   Future<void> _pickPaper() async {
-    final int? color =
-        await showPaperPickerDialog(context, settings.paperColor);
-    if (color != null) {
-      settings.setPaperColor(color);
+    final int original = settings.paperColor;
+    final int? color = await showPaperPickerDialog(
+      context,
+      settings.paperColor,
+      onPreview: (int value) => settings.setPaperColor(value),
+    );
+    if (color == null) {
+      settings.setPaperColor(original);
     }
   }
 
   Future<void> _pickBrush() async {
+    final BrushResult original = BrushResult(
+        settings.strokeColor,
+        settings.strokeWidthScale,
+        settings.speedWidth,
+        settings.pressureWidth);
+    void apply(BrushResult r) {
+      settings.setStrokeColor(r.color);
+      settings.setStrokeWidthScale(r.widthScale);
+      settings.setSpeedWidth(r.speedWidth);
+      settings.setPressureWidth(r.pressureWidth);
+      controller.speedWidth = r.speedWidth;
+      controller.pressureWidth = r.pressureWidth;
+    }
     final BrushResult? result = await showBrushSettingsDialog(
         context,
         settings.strokeColor,
         settings.strokeWidthScale,
         settings.speedWidth,
-        settings.pressureWidth);
-    if (result != null) {
-      settings.setStrokeColor(result.color);
-      settings.setStrokeWidthScale(result.widthScale);
-      settings.setSpeedWidth(result.speedWidth);
-      settings.setPressureWidth(result.pressureWidth);
-      controller.speedWidth = result.speedWidth;
-      controller.pressureWidth = result.pressureWidth;
+        settings.pressureWidth,
+        onPreview: apply);
+    if (result == null) {
+      apply(original);
     }
   }
 
   Future<void> _pickLayout() async {
+    final LayoutResult original = LayoutResult(settings.gridStyle,
+        controller.columns, controller.rows, settings.gridColor);
+    void apply(LayoutResult r) {
+      settings.setGridStyle(r.gridStyle);
+      settings.setGridColor(r.gridColor);
+      settings.setLayout(r.columns, r.rows);
+      controller.updateLayout(r.columns, r.rows);
+    }
     final LayoutResult? result = await showLayoutSettingsDialog(
         context,
         widget.single,
         settings.gridStyle,
         controller.columns,
         controller.rows,
-        settings.gridColor);
-    if (result != null) {
-      settings.setGridStyle(result.gridStyle);
-      settings.setGridColor(result.gridColor);
-      settings.setLayout(result.columns, result.rows);
-      controller.updateLayout(result.columns, result.rows);
+        settings.gridColor,
+        onPreview: apply);
+    if (result == null) {
+      apply(original);
     }
   }
 
   Future<void> _pickCopyLayout() async {
-    final CopyLayout? layout =
-        await showCopyLayoutDialog(context, settings.copyLayout);
-    if (layout != null) {
-      settings.setCopyLayout(layout);
+    final CopyLayout original = settings.copyLayout;
+    final CopyLayout? layout = await showCopyLayoutDialog(
+      context,
+      settings.copyLayout,
+      onPreview: (CopyLayout value) => settings.setCopyLayout(value),
+    );
+    if (layout == null) {
+      settings.setCopyLayout(original);
     }
   }
 
