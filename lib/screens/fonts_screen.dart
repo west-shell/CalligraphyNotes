@@ -76,24 +76,15 @@ class FontsScreen extends StatelessWidget {
     );
   }
 
-  /// 从系统选择器导入；取消静默，成功/失败给 SnackBar 反馈
+  /// 从系统选择器批量导入；取消静默，其余给 SnackBar 反馈
   static Future<void> _addFont(BuildContext context) async {
-    final String? error = await customFontStore.add();
-    if (!context.mounted) {
-      return;
-    }
-    if (error == null) {
+    final String? message = await customFontStore.add();
+    if (!context.mounted || message == null || message.isEmpty) {
       return; // 用户取消
     }
-    if (error.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已添加并切换到新字体')),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error)),
-      );
-    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   /// 删除前确认，避免误删

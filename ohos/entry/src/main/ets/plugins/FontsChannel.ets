@@ -59,30 +59,42 @@ class FontsCallHandler implements MethodCallHandler {
     return dir;
   }
 
-  /// 系统选择器挑一个 ttf/otf，复制进字体目录；取消返回 null
+  /// 系统选择器批量挑选 ttf/otf，逐个复制进字体目录；
+  /// 取消返回 null；返回 [{path, name}] 列表（单个失败跳过）
   private async pickFont(result: MethodResult): Promise<void> {
     try {
       const docPicker = new picker.DocumentViewPicker(this.context);
       const options = new picker.DocumentSelectOptions();
-      options.maxSelectNumber = 1;
+      options.maxSelectNumber = 100;
       options.fileSuffixFilters = ['ttf', 'otf'];
       const uris: Array<string> = await docPicker.select(options);
-      if (uris.length === 0 || uris[0].length === 0) {
+      if (uris.length === 0) {
         result.success(null);
         return;
       }
-      const srcUri = uris[0];
-      const displayName = FontsCallHandler.displayNameOf(srcUri);
-      const dest = `${this.fontsDir()}/${displayName}`;
-      if (fileIo.accessSync(dest)) {
-        fileIo.unlinkSync(dest);
+      const entries: Array<Record<string, Object>> = [];
+      for (let i = 0; i < uris.length; i++) {
+        const srcUri = uris[i];
+        if (srcUri.length === 0) {
+          continue;
+        }
+        try {
+          const displayName = FontsCallHandler.displayNameOf(srcUri);
+          const dest = `${this.fontsDir()}/${displayName}`;
+          if (fileIo.accessSync(dest)) {
+            fileIo.unlinkSync(dest);
+          }
+          await FontsCallHandler.copyFile(srcUri, dest);
+          const entry: Record<string, Object> = {
+            'path': dest,
+            'name': displayName
+          };
+          entries.push(entry);
+        } catch (error) {
+          // 单个文件失败跳过，继续处理其余
+        }
       }
-      await FontsCallHandler.copyFile(srcUri, dest);
-      const entry: Record<string, Object> = {
-        'path': dest,
-        'name': displayName
-      };
-      result.success(entry);
+      result.success(entries.length > 0 ? entries : null);
     } catch (error) {
       const err = error as BusinessError;
       result.error('pick_failed', `${err.code}: ${err.message ?? '选择字体失败'}`, null);

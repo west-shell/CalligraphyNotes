@@ -54,11 +54,12 @@ class MainActivity: FlutterActivity() {
         return cachedFontsDir!!
     }
 
-    /// 系统文件选择器挑选 ttf/otf，复制进字体目录
+    /// 系统文件选择器批量挑选 ttf/otf，复制进字体目录
     private fun pickFont(result: MethodChannel.Result) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
                 "font/ttf", "font/otf", "font/sfnt", "font/collection",
                 "application/x-font-ttf", "application/x-font-otf",
@@ -76,26 +77,37 @@ class MainActivity: FlutterActivity() {
         }
         val result = pendingFontResult ?: return
         pendingFontResult = null
-        val uri = data?.data
-        if (resultCode != RESULT_OK || uri == null) {
+        // 单选 data，多选走 clipData，统一收集
+        val uris = mutableListOf<Uri>()
+        data?.data?.let { uris.add(it) }
+        data?.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                uris.add(clip.getItemAt(i).uri)
+            }
+        }
+        if (resultCode != RESULT_OK || uris.isEmpty()) {
             result.success(null) // 用户取消
             return
         }
         Thread {
             val main = Handler(Looper.getMainLooper())
             try {
-                val name = queryDisplayName(uri)
-                    ?: throw IllegalStateException("无法读取文件名")
-                val safeName = sanitizeFontName(name)
-                val dest = File(fontsDir(), safeName)
-                val input = contentResolver.openInputStream(uri)
-                    ?: throw IllegalStateException("打开文件失败")
-                input.use { src ->
-                    dest.outputStream().use { src.copyTo(it) }
+                val list = mutableListOf<Map<String, String>>()
+                for (uri in uris) {
+                    try {
+                        val name = queryDisplayName(uri) ?: continue
+                        val safeName = sanitizeFontName(name)
+                        val dest = File(fontsDir(), safeName)
+                        val input = contentResolver.openInputStream(uri) ?: continue
+                        input.use { src ->
+                            dest.outputStream().use { src.copyTo(it) }
+                        }
+                        list.add(mapOf("path" to dest.absolutePath, "name" to safeName))
+                    } catch (e: Exception) {
+                        // 单个文件失败跳过，继续处理其余
+                    }
                 }
-                main.post {
-                    result.success(mapOf("path" to dest.absolutePath, "name" to safeName))
-                }
+                main.post { result.success(if (list.isEmpty()) null else list) }
             } catch (e: Exception) {
                 main.post { result.error("pick_failed", e.message, null) }
             }
