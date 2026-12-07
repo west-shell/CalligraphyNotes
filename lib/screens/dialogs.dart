@@ -688,22 +688,27 @@ Future<ExportOptions?> showExportOptionsDialog(
                       }
                     },
                   ),
-                  if (stitchVisible) ...<Widget>[
-                    const Divider(),
-                    SwitchListTile(
-                      dense: true,
-                      title: const Text('拼接为长图'),
-                      value: stitch,
-                      onChanged: (bool value) => setState(() => stitch = value),
+                  const Divider(),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('拼接为长图'),
+                    value: stitch,
+                    // 当前页只有一页，拼接无意义，置灰
+                    onChanged: stitchVisible
+                        ? (bool value) => setState(() => stitch = value)
+                        : null,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: Text(
+                      !stitchVisible
+                          ? '当前页无需拼接'
+                          : stitch
+                              ? '选中页将纵向拼接为一张长图'
+                              : '每页单独保存为一张作品',
+                      style: Theme.of(context).textTheme.caption,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                      child: Text(
-                        stitch ? '选中页将纵向拼接为一张长图' : '每页单独保存为一张作品',
-                        style: Theme.of(context).textTheme.caption,
-                      ),
-                    ),
-                  ],
+                  ),
                   if (scope == ExportScope.stroked && strokedCount == 0)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
