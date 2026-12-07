@@ -2,17 +2,21 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'font_repository.dart';
 import 'settings_store.dart';
 
 const MethodChannel _fontsChannel = MethodChannel('calligraphynotes/fonts');
+const String _namesKey = 'custom_font_names';
 
 /// 自定义字体仓库：系统选择器导入 ttf/otf 到应用字体目录，
-/// FontLoader 运行时注册，启动时扫描目录恢复。
+/// FontLoader 运行时注册，启动时扫描目录恢复；支持重命名。
 class CustomFontStore extends ChangeNotifier {
   String? _dir;
   final Set<String> _registered = <String>{};
+  // 文件名 -> 用户自定义显示名（持久化）
+  final Map<String, String> _customNames = <String, String>{};
 
   /// 启动时扫描字体目录并注册全部字体（幂等）
   Future<void> load() async {
@@ -20,6 +24,7 @@ class CustomFontStore extends ChangeNotifier {
       return;
     }
     try {
+      await _loadNames();
       final String? dir =
           await _fontsChannel.invokeMethod<String>('getFontsDir');
       if (dir == null || dir.isEmpty) {
@@ -104,6 +109,61 @@ class CustomFontStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 重命名字体：只改显示名（id/文件名/字体族不变），持久化保存
+  Future<void> rename(FontInfo font, String displayName) async {
+    final String fileName = _fileNameFor(font);
+    if (fileName.isEmpty || displayName.isEmpty) {
+      return;
+    }
+    _customNames[fileName] = displayName;
+    final int index = FontRepository.customFonts
+        .indexWhere((FontInfo f) => f.id == font.id);
+    if (index >= 0) {
+      final FontInfo old = FontRepository.customFonts[index];
+      FontRepository.customFonts[index] =
+          FontInfo(old.id, displayName, old.fontFamily);
+    }
+    await _saveNames();
+    notifyListeners();
+  }
+
+  /// 解析字体文件内部的字体名（sfnt name 表），供重命名时提示
+  Future<String?> internalNameOf(FontInfo font) async {
+    final String? dir = _dir;
+    final String fileName = _fileNameFor(font);
+    if (dir == null || fileName.isEmpty) {
+      return null;
+    }
+    try {
+      final Uint8List bytes = await File('$dir/$fileName').readAsBytes();
+      return _internalFontName(bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loadNames() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final List<String>? saved = prefs.getStringList(_namesKey);
+    if (saved == null) {
+      return;
+    }
+    for (final String raw in saved) {
+      final int eq = raw.indexOf('=');
+      if (eq > 0 && eq < raw.length - 1) {
+        _customNames[raw.substring(0, eq)] = raw.substring(eq + 1);
+      }
+    }
+  }
+
+  Future<void> _saveNames() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_namesKey, <String>[
+      for (final MapEntry<String, String> entry in _customNames.entries)
+        '${entry.key}=${entry.value}',
+    ]);
+  }
+
   /// 注册单个字体文件（启动扫描路径），无效文件静默跳过
   Future<void> _registerFile(File file) async {
     final String fileName = _baseName(file.path);
@@ -167,7 +227,12 @@ class CustomFontStore extends ChangeNotifier {
 
   static String _familyFor(String fileName) => 'custom_$fileName';
 
-  static String _displayName(String fileName) {
+  /// 显示名：优先用户重命名的名字，其次文件名去扩展名
+  String _displayName(String fileName) {
+    final String? saved = _customNames[fileName];
+    if (saved != null && saved.isNotEmpty) {
+      return saved;
+    }
     final String base = _baseName(fileName);
     final int dot = base.lastIndexOf('.');
     final String name = dot > 0 ? base.substring(0, dot) : base;
@@ -185,6 +250,100 @@ class CustomFontStore extends ChangeNotifier {
     final int slash = path.lastIndexOf('/');
     final String name = slash >= 0 ? path.substring(slash + 1) : path;
     return name.isEmpty ? path : name;
+  }
+
+  /// 解析 sfnt name 表中的字体名。
+  /// 优先 nameID 16（排版族名，中文字体通常更准）/ 1（族名）/ 4（全名），
+  /// 平台优先 Windows(3) > Unicode(0) > Mac(1)；解析失败返回 null。
+  static String? _internalFontName(Uint8List bytes) {
+    if (bytes.length < 12) {
+      return null;
+    }
+    final int numTables = _readU16(bytes, 4);
+    for (int i = 0; i < numTables; i++) {
+      final int entry = 12 + i * 16;
+      if (entry + 16 > bytes.length) {
+        return null;
+      }
+      final String tag = String.fromCharCodes(bytes, entry, entry + 4);
+      if (tag == 'name') {
+        return _parseNameTable(bytes, _readU32(bytes, entry + 8));
+      }
+    }
+    return null;
+  }
+
+  static String? _parseNameTable(Uint8List bytes, int tableOff) {
+    if (tableOff < 0 || tableOff + 6 > bytes.length) {
+      return null;
+    }
+    final int count = _readU16(bytes, tableOff + 2);
+    final int stringOff = tableOff + _readU16(bytes, tableOff + 4);
+    String? best;
+    int bestScore = -1;
+    for (int i = 0; i < count; i++) {
+      final int rec = tableOff + 6 + i * 12;
+      if (rec + 12 > bytes.length) {
+        break;
+      }
+      final int platform = _readU16(bytes, rec);
+      final int encoding = _readU16(bytes, rec + 2);
+      final int nameId = _readU16(bytes, rec + 6);
+      final int length = _readU16(bytes, rec + 8);
+      final int offset = _readU16(bytes, rec + 10);
+      int score = 0;
+      if (nameId == 16) {
+        score += 3;
+      } else if (nameId == 1) {
+        score += 2;
+      } else if (nameId == 4) {
+        score += 1;
+      } else {
+        continue;
+      }
+      if (platform == 3) {
+        score += 4;
+      } else if (platform == 0) {
+        score += 2;
+      } else if (platform == 1 && encoding == 0) {
+        score += 1;
+      } else {
+        continue;
+      }
+      final int strOff = stringOff + offset;
+      if (strOff < 0 || strOff + length > bytes.length || length == 0) {
+        continue;
+      }
+      final Uint8List str =
+          Uint8List.sublistView(bytes, strOff, strOff + length);
+      String decoded;
+      if (platform == 3 || platform == 0) {
+        decoded = _decodeUtf16Be(str);
+      } else {
+        decoded = String.fromCharCodes(str);
+      }
+      if (decoded.isEmpty) {
+        continue;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = decoded;
+      }
+    }
+    return best;
+  }
+
+  static int _readU16(Uint8List b, int off) => (b[off] << 8) | b[off + 1];
+
+  static int _readU32(Uint8List b, int off) =>
+      (b[off] << 24) | (b[off + 1] << 16) | (b[off + 2] << 8) | b[off + 3];
+
+  static String _decodeUtf16Be(Uint8List b) {
+    final StringBuffer sb = StringBuffer();
+    for (int i = 0; i + 1 < b.length; i += 2) {
+      sb.writeCharCode(_readU16(b, i));
+    }
+    return sb.toString();
   }
 }
 
