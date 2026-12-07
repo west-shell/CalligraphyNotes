@@ -2,6 +2,7 @@
 
 import '../font_repository.dart';
 import '../models.dart';
+import '../smooth_scroll.dart';
 
 class ColorPreset {
   final String name;
@@ -50,7 +51,7 @@ const List<int> gridColorChoices = <int>[
 ];
 
 /// 设置弹窗通用骨架：全屏遮罩 + 居中卡片 + 取消/确定
-class SettingsDialog extends StatelessWidget {
+class SettingsDialog extends StatefulWidget {
   final String title;
   final VoidCallback onConfirm;
   final VoidCallback onCancel;
@@ -65,9 +66,24 @@ class SettingsDialog extends StatelessWidget {
   });
 
   @override
+  State<SettingsDialog> createState() => _SettingsDialogState();
+}
+
+class _SettingsDialogState extends State<SettingsDialog> {
+  // WSA 鼠标滚轮原始增量仅 ±1/格，默认行为表现为一格滚 1 像素；
+  // 接入平滑滚动控制器归一化增量为 64px/格并带动画
+  final SmoothScrollController _scroll = SmoothScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onCancel,
+      onTap: widget.onCancel,
       child: Container(
         color: Colors.black54,
         alignment: Alignment.center,
@@ -80,25 +96,26 @@ class SettingsDialog extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
               child: SingleChildScrollView(
+                controller: _scroll,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text(title,
+                      Text(widget.title,
                           style: Theme.of(context).textTheme.subtitle1),
                       const SizedBox(height: 16),
-                      content,
+                      widget.content,
                       const SizedBox(height: 8),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: <Widget>[
                           TextButton(
-                              onPressed: onCancel,
+                              onPressed: widget.onCancel,
                               child: const Text('取消')),
                           TextButton(
-                              onPressed: onConfirm,
+                              onPressed: widget.onConfirm,
                               child: const Text('确定')),
                         ],
                       ),

@@ -600,18 +600,17 @@ class _PracticeScreenState extends State<PracticeScreen> {
                                 setState(() => mode = item),
                           ),
                         ),
-                      if (mode == PracticeMode.copy && !single)
-                        SizedBox(
-                          height: 30,
-                          width: 30,
-                          child: IconButton(
-                            padding: EdgeInsets.zero,
-                            iconSize: 18,
-                            icon: const Icon(Icons.tune),
-                            tooltip: '临摹方式',
-                            onPressed: _pickCopyLayout,
-                          ),
+                      SizedBox(
+                        height: 30,
+                        width: 30,
+                        child: IconButton(
+                          padding: EdgeInsets.zero,
+                          iconSize: 18,
+                          icon: const Icon(Icons.tune),
+                          tooltip: '临摹方式',
+                          onPressed: _pickCopyLayout,
                         ),
+                      ),
                     ],
                   ),
                 ),
