@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -8,28 +9,41 @@ import 'font_repository.dart';
 import 'settings_store.dart';
 
 const MethodChannel _fontsChannel = MethodChannel('calligraphynotes/fonts');
-const String _namesKey = 'custom_font_names';
+const String _metaKey = 'font_meta';
 const String _fingerprintsKey = 'font_fingerprints';
 const String _tempPrefix = '.tmp_import_';
+// 旧版散置键，仅用于一次性迁移到 font_meta
+const String _legacyNamesKey = 'custom_font_names';
+const String _legacyTagsKey = 'font_tags';
 
 /// 单个字体文件的导入结果
-enum _ImportStatus { imported, updated, duplicate, invalid }
+enum _ImportStatus { imported, duplicate, invalid }
 
 class _ImportResult {
-  const _ImportResult(this.status, {this.existingName, this.error});
+  const _ImportResult(this.status,
+      {this.name, this.existingName, this.family, this.error});
   final _ImportStatus status;
+  final String? name; // 落盘后的最终文件名（重名冲突时自动改名）
   final String? existingName; // 重复时对应已有字体的文件名
+  final String? family; // 注册的字体族名（内容哈希派生）
   final String? error;
 }
 
+/// 字体元数据（统一表 font_meta 的一条记录，按字体 id 索引）
+class _FontMeta {
+  _FontMeta({this.displayName, this.tags = const <String>[]});
+  String? displayName; // 用户重命名的显示名；null = 按文件名派生
+  List<String> tags; // 自定义标签
+}
+
 /// 自定义字体仓库：系统选择器导入 ttf/otf 到应用字体目录，
-/// FontLoader 运行时注册，启动时扫描目录恢复；支持重命名；
+/// FontLoader 运行时注册，启动时扫描目录恢复；支持重命名与标签；
 /// 内容指纹（FNV-1a）查重，同内容不同文件名不重复导入。
 class CustomFontStore extends ChangeNotifier {
   String? _dir;
   final Set<String> _registered = <String>{};
-  // 文件名 -> 用户自定义显示名（持久化）
-  final Map<String, String> _customNames = <String, String>{};
+  // 字体 id -> 元数据（显示名 + 标签，持久化，含内置字体）
+  final Map<String, _FontMeta> _meta = <String, _FontMeta>{};
   // 内容指纹 -> 文件名（持久化），哈希查重用
   final Map<String, String> _fingerprints = <String, String>{};
 
@@ -39,7 +53,7 @@ class CustomFontStore extends ChangeNotifier {
       return;
     }
     try {
-      await _loadNames();
+      await _loadMeta();
       await _loadFingerprints();
       final String? dir =
           await _fontsChannel.invokeMethod<String>('getFontsDir');
@@ -96,9 +110,9 @@ class CustomFontStore extends ChangeNotifier {
       return '导入失败：无法读取所选文件';
     }
     int imported = 0;
-    int updated = 0;
     final List<String> dupNames = <String>[];
     final List<String> failNames = <String>[];
+    final List<String> renamed = <String>[];
     for (final Object? raw in pickedList) {
       final Map<Object?, Object?> picked = raw as Map<Object?, Object?>;
       final String? path = picked['path'] as String?;
@@ -114,14 +128,13 @@ class CustomFontStore extends ChangeNotifier {
       }
       final _ImportResult result =
           await _processFontFile(file, name, renameToFinal: true);
-      if (result.status == _ImportStatus.imported ||
-          result.status == _ImportStatus.updated) {
-        _upsertFontEntry(name);
-        if (result.status == _ImportStatus.imported) {
-          imported++;
-        } else {
-          updated++;
+      if (result.status == _ImportStatus.imported) {
+        final String finalName = result.name ?? name;
+        if (finalName != name) {
+          renamed.add(_displayName(finalName));
         }
+        _upsertFontEntry(finalName, result.family);
+        imported++;
         continue;
       }
       // 重复或无效：只清理临时文件，不触碰已有字体的正式文件
@@ -132,11 +145,11 @@ class CustomFontStore extends ChangeNotifier {
         failNames.add(name);
       }
     }
-    if (imported > 0 || updated > 0) {
+    if (imported > 0) {
       // 不改变当前选用字体，仅追加导入
       notifyListeners();
     }
-    return _importSummary(imported, updated, dupNames, failNames);
+    return _importSummary(imported, dupNames, failNames, renamed);
   }
 
   /// 删除自定义字体（文件 + 注册项）；删除当前字体时回退系统字体
@@ -163,11 +176,10 @@ class CustomFontStore extends ChangeNotifier {
 
   /// 重命名字体：只改显示名（id/文件名/字体族不变），持久化保存
   Future<void> rename(FontInfo font, String displayName) async {
-    final String fileName = _fileNameFor(font);
-    if (fileName.isEmpty || displayName.isEmpty) {
+    if (displayName.isEmpty) {
       return;
     }
-    _customNames[fileName] = displayName;
+    _metaOf(font.id).displayName = displayName;
     final int index = FontRepository.customFonts
         .indexWhere((FontInfo f) => f.id == font.id);
     if (index >= 0) {
@@ -175,8 +187,92 @@ class CustomFontStore extends ChangeNotifier {
       FontRepository.customFonts[index] =
           FontInfo(old.id, displayName, old.fontFamily);
     }
-    await _saveNames();
+    await _saveMeta();
     notifyListeners();
+  }
+
+  /// 字体的自定义标签（无标签返回空列表）
+  List<String> tagsOf(FontInfo font) =>
+      _meta[font.id]?.tags ?? const <String>[];
+
+  /// 设置字体标签（空列表即清除），持久化保存
+  Future<void> setTags(FontInfo font, List<String> tags) async {
+    _metaOf(font.id).tags = List<String>.of(tags);
+    await _saveMeta();
+    notifyListeners();
+  }
+
+  /// 取（或创建）某字体的元数据记录
+  _FontMeta _metaOf(String fontId) =>
+      _meta.putIfAbsent(fontId, _FontMeta.new);
+
+  /// 加载统一元数据表；旧版散置数据（custom_font_names/font_tags）
+  /// 一次性迁移合并进 font_meta
+  Future<void> _loadMeta() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? raw = prefs.getString(_metaKey);
+    if (raw != null) {
+      try {
+        final Map<String, dynamic> decoded =
+            jsonDecode(raw) as Map<String, dynamic>;
+        decoded.forEach((String id, dynamic value) {
+          if (value is Map<String, dynamic>) {
+            final _FontMeta meta = _FontMeta(
+              displayName: value['name'] as String?,
+            );
+            final dynamic tagsRaw = value['tags'];
+            if (tagsRaw is List) {
+              meta.tags = <String>[
+                for (final Object? t in tagsRaw)
+                  if (t is String && t.isNotEmpty) t,
+              ];
+            }
+            _meta[id] = meta;
+          }
+        });
+      } catch (_) {
+        // 损坏数据当作空表，后续保存会覆盖
+      }
+      return;
+    }
+    // 旧键迁移
+    final List<String>? names = prefs.getStringList(_legacyNamesKey);
+    if (names != null) {
+      for (final String entry in names) {
+        final int eq = entry.indexOf('=');
+        if (eq > 0 && eq < entry.length - 1) {
+          _metaOf('custom:${entry.substring(0, eq)}').displayName =
+              entry.substring(eq + 1);
+        }
+      }
+    }
+    final List<String>? tags = prefs.getStringList(_legacyTagsKey);
+    if (tags != null) {
+      for (final String entry in tags) {
+        final List<String> parts = entry.split('|');
+        if (parts.length >= 2 && parts[0].isNotEmpty) {
+          _metaOf(parts[0]).tags = parts.sublist(1);
+        }
+      }
+    }
+    if (_meta.isNotEmpty) {
+      await _saveMeta();
+    }
+  }
+
+  Future<void> _saveMeta() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final Map<String, Map<String, Object?>> raw =
+        <String, Map<String, Object?>>{
+      for (final MapEntry<String, _FontMeta> entry in _meta.entries)
+        entry.key: <String, Object?>{
+          if (entry.value.displayName != null &&
+              entry.value.displayName!.isNotEmpty)
+            'name': entry.value.displayName,
+          if (entry.value.tags.isNotEmpty) 'tags': entry.value.tags,
+        },
+    };
+    await prefs.setString(_metaKey, jsonEncode(raw));
   }
 
   /// 解析字体文件内部的字体名（sfnt name 表），供重命名时提示
@@ -194,39 +290,17 @@ class CustomFontStore extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadNames() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final List<String>? saved = prefs.getStringList(_namesKey);
-    if (saved == null) {
-      return;
-    }
-    for (final String raw in saved) {
-      final int eq = raw.indexOf('=');
-      if (eq > 0 && eq < raw.length - 1) {
-        _customNames[raw.substring(0, eq)] = raw.substring(eq + 1);
-      }
-    }
-  }
-
-  Future<void> _saveNames() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_namesKey, <String>[
-      for (final MapEntry<String, String> entry in _customNames.entries)
-        '${entry.key}=${entry.value}',
-    ]);
-  }
-
   /// 注册单个字体文件（启动扫描路径），无效或重复文件静默跳过
   Future<void> _registerFile(File file) async {
     final String fileName = _baseName(file.path);
     if (fileName.isEmpty || _registered.contains(fileName)) {
       return;
     }
-    if ((await _processFontFile(file, fileName)).status ==
-        _ImportStatus.duplicate) {
+    final _ImportResult result = await _processFontFile(file, fileName);
+    if (result.status == _ImportStatus.duplicate) {
       return; // 与已有字体内容重复，不重复列出
     }
-    _upsertFontEntry(fileName);
+    _upsertFontEntry(fileName, result.family);
   }
 
   /// 读取字节 + 魔数校验 + 指纹查重 + FontLoader 注册。
@@ -249,34 +323,57 @@ class CustomFontStore extends ChangeNotifier {
     final String fingerprint = _fingerprintOf(bytes);
     final String? existing = _fingerprints[fingerprint];
     if (existing != null) {
-      // 同内容（含同名同内容）视为重复
-      return _ImportResult(_ImportStatus.duplicate, existingName: existing);
+      if (renameToFinal || existing != name) {
+        // 同内容：已导入过（同名 = 同一文件，异名 = 重复字体）；
+        // 启动扫描（renameToFinal=false）命中自身指纹仍需放行完成注册
+        return _ImportResult(_ImportStatus.duplicate, existingName: existing);
+      }
     }
+    String finalName = name;
     if (renameToFinal) {
       final String? dir = _dir;
       if (dir == null) {
         return const _ImportResult(_ImportStatus.invalid,
             error: '字体目录不可用');
       }
+      if (await File('$dir/$name').exists()) {
+        // 同文件名不同内容：不同文件，自动改名共存，不覆盖已有字体
+        finalName = await _uniqueName(dir, name);
+      }
       try {
-        await file.rename('$dir/$name');
+        await file.rename('$dir/$finalName');
       } catch (_) {
         return const _ImportResult(_ImportStatus.invalid,
             error: '写入字体目录失败');
       }
     }
-    final bool isUpdate = _registered.contains(name);
-    final FontLoader loader = FontLoader(_familyFor(name));
+    // 字体族名按内容哈希派生：内容变化 = 新族名 = 新字体，
+    // 规避 FontLoader 无法替换已注册字体族的限制
+    final String family = 'cf_$fingerprint';
+    final FontLoader loader = FontLoader(family);
     loader.addFont(Future<ByteData>.value(
         ByteData.view(bytes.buffer, bytes.offsetInBytes, bytes.length)));
     await loader.load();
-    _registered.add(name);
-    // 覆盖更新时清掉旧指纹，避免残留
-    _fingerprints.removeWhere((String fp, String fn) => fn == name);
-    _fingerprints[fingerprint] = name;
+    _registered.add(finalName);
+    _fingerprints[fingerprint] = finalName;
     _saveFingerprints();
-    return _ImportResult(
-        isUpdate ? _ImportStatus.updated : _ImportStatus.imported);
+    return _ImportResult(_ImportStatus.imported,
+        name: finalName, family: family);
+  }
+
+  /// 生成不冲突的文件名：base_2.ext、base_3.ext …
+  Future<String> _uniqueName(String dir, String name) async {
+    final int dot = name.lastIndexOf('.');
+    final String base = dot > 0 ? name.substring(0, dot) : name;
+    final String ext = dot > 0 ? name.substring(dot) : '';
+    for (int i = 2; i < 1000; i++) {
+      final String candidate = '${base}_$i$ext';
+      if (!_registered.contains(candidate) &&
+          !await File('$dir/$candidate').exists()) {
+        return candidate;
+      }
+    }
+    return '${base}_${DateTime.now().millisecondsSinceEpoch}$ext';
   }
 
   /// 内容指纹 = 字节长度 + FNV-1a 64 位哈希（查重用，非加密）
@@ -289,21 +386,21 @@ class CustomFontStore extends ChangeNotifier {
     return '${bytes.length}-${hash.toRadixString(16)}';
   }
 
-  void _upsertFontEntry(String name) {
-    final FontInfo font =
-        FontInfo(_idFor(name), _displayName(name), _familyFor(name));
+  void _upsertFontEntry(String name, String? family) {
+    final FontInfo font = FontInfo(
+        _idFor(name), _displayName(name), family ?? _familyFor(name));
     FontRepository.customFonts.removeWhere((FontInfo f) => f.id == font.id);
     FontRepository.customFonts.add(font);
   }
 
-  static String _importSummary(int imported, int updated,
-      List<String> dupNames, List<String> failNames) {
+  static String _importSummary(int imported, List<String> dupNames,
+      List<String> failNames, List<String> renamed) {
     final List<String> parts = <String>[];
     if (imported > 0) {
       parts.add('已导入 $imported 个字体');
     }
-    if (updated > 0) {
-      parts.add('更新 $updated 个');
+    if (renamed.isNotEmpty) {
+      parts.add('重名自动改名：${_shortList(renamed)}');
     }
     if (dupNames.isNotEmpty) {
       parts.add('跳过重复 ${dupNames.length} 个：${_shortList(dupNames)}');
@@ -377,9 +474,9 @@ class CustomFontStore extends ChangeNotifier {
 
   static String _familyFor(String fileName) => 'custom_$fileName';
 
-  /// 显示名：优先用户重命名的名字，其次文件名去扩展名
+  /// 显示名：优先元数据表里的重命名，其次文件名去扩展名
   String _displayName(String fileName) {
-    final String? saved = _customNames[fileName];
+    final String? saved = _meta['custom:$fileName']?.displayName;
     if (saved != null && saved.isNotEmpty) {
       return saved;
     }
