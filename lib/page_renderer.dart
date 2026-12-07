@@ -52,7 +52,7 @@ String? _pagePictureKey;
 
 TextPainter _cachedTextPainter(
     String char, double fontSize, String? fontFamily, Color color) {
-  final String key = '$char|$fontSize|$fontFamily|${color.value}';
+  final String key = '$char|$fontSize|$fontFamily|${color.toARGB32()}';
   final TextPainter? cached = _tpCache[key];
   if (cached != null) {
     return cached;

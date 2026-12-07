@@ -207,9 +207,9 @@ class _FontTile extends StatelessWidget {
           Radio<bool>(
             value: true,
             groupValue: selected,
-            fillColor: MaterialStateProperty.resolveWith<Color?>(
-              (Set<MaterialState> states) => states
-                      .contains(MaterialState.selected)
+            fillColor: WidgetStateProperty.resolveWith<Color?>(
+              (Set<WidgetState> states) => states
+                      .contains(WidgetState.selected)
                   ? Colors.blue
                   : null,
             ),

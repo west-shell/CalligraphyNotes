@@ -49,7 +49,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child:
-                Text('删除', style: TextStyle(color: Theme.of(context).errorColor)),
+                Text('删除', style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ),
         ],
       ),
@@ -116,7 +116,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text('练习草稿', style: theme.textTheme.headline6),
+                    Text('练习草稿', style: theme.textTheme.titleLarge),
                     SizedBox(
                       height: 96,
                       child: ListView.separated(
@@ -148,7 +148,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     children: <Widget>[
                       Expanded(
                         child:
-                            Text('我的作品', style: theme.textTheme.headline5),
+                            Text('我的作品', style: theme.textTheme.headlineMedium),
                       ),
                       IconButton(
                         icon: const Icon(Icons.refresh),
@@ -161,7 +161,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               worksStore.items.length),
                           child: Text('清空',
                               style:
-                                  TextStyle(color: theme.errorColor)),
+                                  TextStyle(color: theme.colorScheme.error)),
                         ),
                     ],
                   ),
@@ -255,13 +255,13 @@ class _DraftCard extends StatelessWidget {
           children: <Widget>[
             Text(
               draft.title,
-              style: theme.textTheme.subtitle2,
+              style: theme.textTheme.titleSmall,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             Text(
               draft.shortTimeLabel,
-              style: theme.textTheme.caption?.copyWith(
+              style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface.withOpacity(0.6),
               ),
             ),
@@ -368,13 +368,13 @@ class _WorkDetailDialogState extends State<_WorkDetailDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(item.name,
-                          style: theme.textTheme.subtitle1,
+                          style: theme.textTheme.titleMedium,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis),
                       const SizedBox(height: 2),
                       Text(
                         '${item.timeLabel} · ${item.sizeLabel}',
-                        style: theme.textTheme.caption,
+                        style: theme.textTheme.bodySmall,
                       ),
                     ],
                   ),
@@ -419,7 +419,7 @@ class _WorkDetailDialogState extends State<_WorkDetailDialog> {
               Platform.isAndroid
                   ? '导出到 Download/CalligraphyNotes'
                   : '选择位置保存图片',
-              style: theme.textTheme.caption?.copyWith(
+              style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface.withOpacity(0.5),
               ),
             ),
@@ -436,7 +436,7 @@ class _WorkDetailDialogState extends State<_WorkDetailDialog> {
                 TextButton(
                   onPressed: widget.onDelete,
                   child:
-                      Text('删除', style: TextStyle(color: theme.errorColor)),
+                      Text('删除', style: TextStyle(color: theme.colorScheme.error)),
                 ),
               ],
             ),

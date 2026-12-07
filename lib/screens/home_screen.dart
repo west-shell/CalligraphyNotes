@@ -45,7 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.all(16),
       children: <Widget>[
         Text('今日一帖',
-            style: Theme.of(context).textTheme.headline5),
+            style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 12),
         FutureBuilder<PoemItem>(
           future: _daily,
@@ -68,12 +68,12 @@ class _HomeScreenState extends State<HomeScreen> {
                           Expanded(
                             child: Text(poem.title,
                                 style:
-                                    Theme.of(context).textTheme.subtitle1,
+                                    Theme.of(context).textTheme.titleMedium,
                                 overflow: TextOverflow.ellipsis),
                           ),
                           Text(poem.author,
                               style:
-                                  Theme.of(context).textTheme.caption,
+                                  Theme.of(context).textTheme.bodySmall,
                               textScaleFactor: 1),
                         ],
                       ),
@@ -106,7 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 16),
         Text('自由练习',
-            style: Theme.of(context).textTheme.headline5),
+            style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 12),
         TextField(
           controller: _input,

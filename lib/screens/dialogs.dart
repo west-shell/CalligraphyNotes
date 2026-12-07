@@ -104,7 +104,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(widget.title,
-                          style: Theme.of(context).textTheme.subtitle1),
+                          style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 16),
                       widget.content,
                       const SizedBox(height: 8),
@@ -608,7 +608,7 @@ Future<CopyLayout?> showCopyLayoutDialog(
                 draft == CopyLayout.interleaved
                     ? '范本行与书写行上下相邻，对照书写'
                     : '每格左上角显示缩小范字，整格留白书写',
-                style: Theme.of(context).textTheme.caption,
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           );
@@ -706,7 +706,7 @@ Future<ExportOptions?> showExportOptionsDialog(
                           : stitch
                               ? '选中页将纵向拼接为一张长图'
                               : '每页单独保存为一张作品',
-                      style: Theme.of(context).textTheme.caption,
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
                   if (scope == ExportScope.stroked && strokedCount == 0)
@@ -714,7 +714,7 @@ Future<ExportOptions?> showExportOptionsDialog(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                       child: Text(
                         '还没有书写内容，请先练字或改选其他范围',
-                        style: TextStyle(color: Theme.of(context).errorColor),
+                        style: TextStyle(color: Theme.of(context).colorScheme.error),
                       ),
                     ),
                 ],

@@ -24,7 +24,7 @@ class SettingsScreen extends StatelessWidget {
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text('设置', style: theme.textTheme.headline5),
+              child: Text('设置', style: theme.textTheme.headlineMedium),
             ),
             _SectionLabel('外观'),
             _SettingRow(
@@ -133,7 +133,7 @@ class SettingsScreen extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     '${settings.strokeWidthScale.toStringAsFixed(1)}x',
-                    style: theme.textTheme.bodyText2
+                    style: theme.textTheme.bodyMedium
                         ?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.65)),
                   ),
                   const SizedBox(width: 8),
@@ -179,7 +179,7 @@ class SettingsScreen extends StatelessWidget {
               child: Text(
                 '练字笔记 v1.0.0',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.caption
+                style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.5)),
               ),
             ),
@@ -201,7 +201,7 @@ class _SectionLabel extends StatelessWidget {
       padding: const EdgeInsets.only(top: 16, bottom: 4),
       child: Text(
         text,
-        style: Theme.of(context).textTheme.caption?.copyWith(
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: Theme.of(context).colorScheme.primary,
             ),
       ),
@@ -298,7 +298,7 @@ class _ArrowTrailing extends StatelessWidget {
       children: <Widget>[
         Text(
           value,
-          style: Theme.of(context).textTheme.bodyText2?.copyWith(
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Theme.of(context).colorScheme.onSurface.withOpacity(0.65),
               ),
         ),
