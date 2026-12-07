@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'custom_font_store.dart';
 import 'draft_store.dart';
 import 'models.dart';
 import 'screens/fonts_screen.dart';
@@ -13,6 +14,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await settings.load();
   await draftStore.load();
+  await customFontStore.load();
   runApp(const CalligraphyApp());
 }
 

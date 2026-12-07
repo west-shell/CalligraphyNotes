@@ -9,9 +9,17 @@ class FontInfo {
 }
 
 class FontRepository {
-  static const List<FontInfo> fonts = <FontInfo>[
+  /// 内置字体（随包 assets/fonts）
+  static const List<FontInfo> builtIns = <FontInfo>[
     FontInfo('sans', '系统字体', null),
   ];
+
+  /// 运行时导入的自定义字体（FontLoader 注册），由 CustomFontStore 维护
+  static final List<FontInfo> customFonts = <FontInfo>[];
+
+  /// 全部字体 = 内置 + 自定义
+  static List<FontInfo> get fonts =>
+      <FontInfo>[...builtIns, ...customFonts];
 
   FontInfo fontFor(String id) {
     for (final FontInfo font in fonts) {
@@ -19,7 +27,7 @@ class FontRepository {
         return font;
       }
     }
-    return fonts.first;
+    return builtIns.first;
   }
 
   String displayNameFor(String id) => fontFor(id).displayName;

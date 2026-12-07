@@ -2,16 +2,19 @@ package com.weshell.calligraphynotes
 
 import android.content.ContentUris
 import android.content.ContentValues
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.io.OutputStream
 
 class MainActivity: FlutterActivity() {
@@ -19,12 +22,115 @@ class MainActivity: FlutterActivity() {
     // TextureView 走普通纹理合成路径绕开该竞态
     override fun getRenderMode(): RenderMode = RenderMode.texture
 
+    private var pendingFontResult: MethodChannel.Result? = null
+    private var cachedFontsDir: File? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "calligraphynotes/works")
             .setMethodCallHandler { call, result ->
                 handleWorksCall(call, result)
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "calligraphynotes/fonts")
+            .setMethodCallHandler { call, result ->
+                handleFontsCall(call, result)
+            }
+    }
+
+    /// fonts 通道：pickFont / getFontsDir
+    private fun handleFontsCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "getFontsDir" -> result.success(fontsDir().absolutePath)
+            "pickFont" -> pickFont(result)
+            else -> result.notImplemented()
+        }
+    }
+
+    /// 自定义字体目录（files/custom_fonts）
+    private fun fontsDir(): File {
+        if (cachedFontsDir == null) {
+            cachedFontsDir = File(filesDir, "custom_fonts").apply { mkdirs() }
+        }
+        return cachedFontsDir!!
+    }
+
+    /// 系统文件选择器挑选 ttf/otf，复制进字体目录
+    private fun pickFont(result: MethodChannel.Result) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                "font/ttf", "font/otf", "font/sfnt", "font/collection",
+                "application/x-font-ttf", "application/x-font-otf",
+                "application/font-sfnt", "application/vnd.ms-opentype",
+                "application/octet-stream"))
+        }
+        pendingFontResult = result
+        startActivityForResult(intent, 4242)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != 4242) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val result = pendingFontResult ?: return
+        pendingFontResult = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            result.success(null) // 用户取消
+            return
+        }
+        Thread {
+            val main = Handler(Looper.getMainLooper())
+            try {
+                val name = queryDisplayName(uri)
+                    ?: throw IllegalStateException("无法读取文件名")
+                val safeName = sanitizeFontName(name)
+                val dest = File(fontsDir(), safeName)
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("打开文件失败")
+                input.use { src ->
+                    dest.outputStream().use { src.copyTo(it) }
+                }
+                main.post {
+                    result.success(mapOf("path" to dest.absolutePath, "name" to safeName))
+                }
+            } catch (e: Exception) {
+                main.post { result.error("pick_failed", e.message, null) }
+            }
+        }.start()
+    }
+
+    /// SAF 查询选中文件的显示名
+    private fun queryDisplayName(uri: Uri): String? {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        return cursor.getString(idx)
+                    }
+                }
+            }
+        return null
+    }
+
+    /// 规范字体文件名：去除非法字符、保证 ttf/otf 扩展、限制长度
+    private fun sanitizeFontName(name: String): String {
+        var n = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
+        if (n.isEmpty()) {
+            n = "custom"
+        }
+        val lower = n.lowercase()
+        if (!lower.endsWith(".ttf") && !lower.endsWith(".otf")) {
+            n = "$n.ttf"
+        }
+        if (n.length > 100) {
+            val ext = n.substring(n.length - 4)
+            n = n.substring(0, 96) + ext
+        }
+        return n
     }
 
     /// works 通道：saveImage / listWorks / deleteWork / exportToLocal

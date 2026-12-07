@@ -20,6 +20,8 @@ class SettingsStore extends ChangeNotifier {
   double strokeWidthScale = 1.0;
   bool speedWidth = true;
   bool pressureWidth = false;
+  // 收藏的字体 id（内置与自定义均可收藏）
+  List<String> favoriteFontIds = <String>[];
 
   bool _loaded = false;
   bool get loaded => _loaded;
@@ -44,6 +46,8 @@ class SettingsStore extends ChangeNotifier {
     strokeWidthScale = prefs.getDouble('stroke_width_scale') ?? strokeWidthScale;
     speedWidth = prefs.getBool('speed_width') ?? speedWidth;
     pressureWidth = prefs.getBool('pressure_width') ?? pressureWidth;
+    favoriteFontIds =
+        prefs.getStringList('font_favorites') ?? favoriteFontIds;
     _loaded = true;
     notifyListeners();
   }
@@ -140,6 +144,22 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool isFavoriteFont(String id) => favoriteFontIds.contains(id);
+
+  /// 收藏/取消收藏字体（幂等切换）
+  void toggleFontFavorite(String id) {
+    if (favoriteFontIds.contains(id)) {
+      favoriteFontIds = <String>[
+        for (final String f in favoriteFontIds)
+          if (f != id) f
+      ];
+    } else {
+      favoriteFontIds = <String>[...favoriteFontIds, id];
+    }
+    _saveStringList('font_favorites', favoriteFontIds);
+    notifyListeners();
+  }
+
   Future<void> _saveString(String key, String value) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(key, value);
@@ -158,6 +178,11 @@ class SettingsStore extends ChangeNotifier {
   Future<void> _saveBool(String key, bool value) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setBool(key, value);
+  }
+
+  Future<void> _saveStringList(String key, List<String> value) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(key, value);
   }
 }
 
