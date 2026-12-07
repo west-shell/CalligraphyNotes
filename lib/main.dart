@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'custom_font_store.dart';
+import 'custom_poem_store.dart';
 import 'draft_store.dart';
 import 'models.dart';
 import 'screens/fonts_screen.dart';
@@ -15,6 +16,7 @@ Future<void> main() async {
   await settings.load();
   await draftStore.load();
   await customFontStore.load();
+  await customPoemStore.load();
   runApp(const CalligraphyApp());
 }
 

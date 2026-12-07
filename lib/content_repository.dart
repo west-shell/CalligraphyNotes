@@ -16,7 +16,13 @@ class ContentRepository {
     try {
       final String raw =
           await rootBundle.loadString('assets/data/${category.fileName}');
-      result = decodePoems(raw);
+      // 赋稳定 id（'<分类名>:<序号>'）供收藏使用
+      final List<PoemItem> decoded = decodePoems(raw);
+      result = <PoemItem>[
+        for (int i = 0; i < decoded.length; i++)
+          PoemItem(decoded[i].title, decoded[i].author, decoded[i].text,
+              '${category.name}:$i'),
+      ];
     } catch (_) {
       // 资源缺失时返回空列表，由界面展示空态
     }

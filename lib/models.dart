@@ -4,8 +4,10 @@ class PoemItem {
   final String title;
   final String author;
   final String text;
+  // 稳定 id：内置诗文为 '<分类名>:<序号>'，自定义为 'custom:<时间戳>'，用于收藏
+  final String id;
 
-  const PoemItem(this.title, this.author, this.text);
+  const PoemItem(this.title, this.author, this.text, [this.id = '']);
 }
 
 enum PoemCategory {

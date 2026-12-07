@@ -22,6 +22,8 @@ class SettingsStore extends ChangeNotifier {
   bool pressureWidth = false;
   // 收藏的字体 id（内置与自定义均可收藏）
   List<String> favoriteFontIds = <String>[];
+  // 收藏的诗文 id（内置与自定义均可收藏）
+  List<String> favoritePoemIds = <String>[];
 
   bool _loaded = false;
   bool get loaded => _loaded;
@@ -48,6 +50,8 @@ class SettingsStore extends ChangeNotifier {
     pressureWidth = prefs.getBool('pressure_width') ?? pressureWidth;
     favoriteFontIds =
         prefs.getStringList('font_favorites') ?? favoriteFontIds;
+    favoritePoemIds =
+        prefs.getStringList('poem_favorites') ?? favoritePoemIds;
     _loaded = true;
     notifyListeners();
   }
@@ -157,6 +161,22 @@ class SettingsStore extends ChangeNotifier {
       favoriteFontIds = <String>[...favoriteFontIds, id];
     }
     _saveStringList('font_favorites', favoriteFontIds);
+    notifyListeners();
+  }
+
+  bool isFavoritePoem(String id) => favoritePoemIds.contains(id);
+
+  /// 收藏/取消收藏诗文（幂等切换）
+  void togglePoemFavorite(String id) {
+    if (favoritePoemIds.contains(id)) {
+      favoritePoemIds = <String>[
+        for (final String f in favoritePoemIds)
+          if (f != id) f
+      ];
+    } else {
+      favoritePoemIds = <String>[...favoritePoemIds, id];
+    }
+    _saveStringList('poem_favorites', favoritePoemIds);
     notifyListeners();
   }
 
