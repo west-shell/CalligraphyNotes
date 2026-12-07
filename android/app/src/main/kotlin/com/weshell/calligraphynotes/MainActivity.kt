@@ -97,17 +97,19 @@ class MainActivity: FlutterActivity() {
                     try {
                         val name = queryDisplayName(uri) ?: continue
                         val safeName = sanitizeFontName(name)
-                        val dest = File(fontsDir(), safeName)
+                        // 先落临时名，避免复制阶段覆盖已有字体；
+                        // Dart 校验/查重通过后原子改名为正式文件
+                        val staged = File(fontsDir(), ".tmp_import_${list.size}_$safeName")
                         val input = contentResolver.openInputStream(uri) ?: continue
                         input.use { src ->
-                            dest.outputStream().use { src.copyTo(it) }
+                            staged.outputStream().use { src.copyTo(it) }
                         }
-                        list.add(mapOf("path" to dest.absolutePath, "name" to safeName))
+                        list.add(mapOf("path" to staged.absolutePath, "name" to safeName))
                     } catch (e: Exception) {
                         // 单个文件失败跳过，继续处理其余
                     }
                 }
-                main.post { result.success(if (list.isEmpty()) null else list) }
+                main.post { result.success(list) }
             } catch (e: Exception) {
                 main.post { result.error("pick_failed", e.message, null) }
             }

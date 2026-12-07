@@ -59,8 +59,9 @@ class FontsCallHandler implements MethodCallHandler {
     return dir;
   }
 
-  /// 系统选择器批量挑选 ttf/otf，逐个复制进字体目录；
-  /// 取消返回 null；返回 [{path, name}] 列表（单个失败跳过）
+  /// 系统选择器批量挑选 ttf/otf，逐个复制进字体目录的临时名；
+  /// 取消返回 null；返回 [{path, name}] 列表（path 为临时文件，
+  /// Dart 校验/查重通过后原子改名为正式文件，单个失败跳过）
   private async pickFont(result: MethodResult): Promise<void> {
     try {
       const docPicker = new picker.DocumentViewPicker(this.context);
@@ -80,13 +81,14 @@ class FontsCallHandler implements MethodCallHandler {
         }
         try {
           const displayName = FontsCallHandler.displayNameOf(srcUri);
-          const dest = `${this.fontsDir()}/${displayName}`;
-          if (fileIo.accessSync(dest)) {
-            fileIo.unlinkSync(dest);
+          // 先落临时名，避免复制阶段覆盖已有字体
+          const staged = `${this.fontsDir()}/.tmp_import_${entries.length}_${displayName}`;
+          if (fileIo.accessSync(staged)) {
+            fileIo.unlinkSync(staged);
           }
-          await FontsCallHandler.copyFile(srcUri, dest);
+          await FontsCallHandler.copyFile(srcUri, staged);
           const entry: Record<string, Object> = {
-            'path': dest,
+            'path': staged,
             'name': displayName
           };
           entries.push(entry);
@@ -94,7 +96,7 @@ class FontsCallHandler implements MethodCallHandler {
           // 单个文件失败跳过，继续处理其余
         }
       }
-      result.success(entries.length > 0 ? entries : null);
+      result.success(entries);
     } catch (error) {
       const err = error as BusinessError;
       result.error('pick_failed', `${err.code}: ${err.message ?? '选择字体失败'}`, null);

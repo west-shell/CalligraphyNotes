@@ -10,6 +10,17 @@ import 'settings_store.dart';
 const MethodChannel _fontsChannel = MethodChannel('calligraphynotes/fonts');
 const String _namesKey = 'custom_font_names';
 const String _fingerprintsKey = 'font_fingerprints';
+const String _tempPrefix = '.tmp_import_';
+
+/// 单个字体文件的导入结果
+enum _ImportStatus { imported, updated, duplicate, invalid }
+
+class _ImportResult {
+  const _ImportResult(this.status, {this.existingName, this.error});
+  final _ImportStatus status;
+  final String? existingName; // 重复时对应已有字体的文件名
+  final String? error;
+}
 
 /// 自定义字体仓库：系统选择器导入 ttf/otf 到应用字体目录，
 /// FontLoader 运行时注册，启动时扫描目录恢复；支持重命名；
@@ -42,6 +53,11 @@ class CustomFontStore extends ChangeNotifier {
       }
       await for (final FileSystemEntity entity in directory.list()) {
         if (entity is File) {
+          if (_baseName(entity.path).startsWith(_tempPrefix)) {
+            // 上次导入中断遗留的临时文件
+            await _deleteQuietly(entity);
+            continue;
+          }
           await _registerFile(entity);
         }
       }
@@ -73,53 +89,54 @@ class CustomFontStore extends ChangeNotifier {
     } on PlatformException catch (e) {
       return e.message ?? '选择字体失败';
     }
-    if (pickedList == null || pickedList.isEmpty) {
-      return null;
+    if (pickedList == null) {
+      return null; // 用户取消
     }
-    int ok = 0;
-    int failed = 0;
-    int duplicated = 0;
+    if (pickedList.isEmpty) {
+      return '导入失败：无法读取所选文件';
+    }
+    int imported = 0;
+    int updated = 0;
+    final List<String> dupNames = <String>[];
+    final List<String> failNames = <String>[];
     for (final Object? raw in pickedList) {
       final Map<Object?, Object?> picked = raw as Map<Object?, Object?>;
       final String? path = picked['path'] as String?;
       final String? name = picked['name'] as String?;
       if (path == null || path.isEmpty || name == null || name.isEmpty) {
-        failed++;
+        failNames.add(name ?? '未知文件');
         continue;
       }
       final File file = File(path);
       if (!await file.exists()) {
-        failed++;
+        failNames.add(name);
         continue;
       }
-      final String? status = await _processFontFile(file, name);
-      if (status == null) {
-        final FontInfo font =
-            FontInfo(_idFor(name), _displayName(name), _familyFor(name));
-        FontRepository.customFonts.removeWhere((FontInfo f) => f.id == font.id);
-        FontRepository.customFonts.add(font);
-        ok++;
+      final _ImportResult result =
+          await _processFontFile(file, name, renameToFinal: true);
+      if (result.status == _ImportStatus.imported ||
+          result.status == _ImportStatus.updated) {
+        _upsertFontEntry(name);
+        if (result.status == _ImportStatus.imported) {
+          imported++;
+        } else {
+          updated++;
+        }
         continue;
       }
-      // 失败或内容重复：删除已复制的文件
-      try {
-        await file.delete();
-      } catch (_) {}
-      if (status.isEmpty) {
-        duplicated++;
+      // 重复或无效：只清理临时文件，不触碰已有字体的正式文件
+      await _deleteQuietly(file);
+      if (result.status == _ImportStatus.duplicate) {
+        dupNames.add(_displayName(result.existingName ?? name));
       } else {
-        failed++;
+        failNames.add(name);
       }
     }
-    if (ok > 0) {
+    if (imported > 0 || updated > 0) {
       // 不改变当前选用字体，仅追加导入
       notifyListeners();
-      return _importSummary(ok, failed, duplicated);
     }
-    if (duplicated > 0) {
-      return duplicated == 1 ? '该字体已存在，已跳过' : '所选字体均已存在，已跳过';
-    }
-    return '导入失败：所选文件无效或损坏';
+    return _importSummary(imported, updated, dupNames, failNames);
   }
 
   /// 删除自定义字体（文件 + 注册项）；删除当前字体时回退系统字体
@@ -205,41 +222,61 @@ class CustomFontStore extends ChangeNotifier {
     if (fileName.isEmpty || _registered.contains(fileName)) {
       return;
     }
-    if (await _processFontFile(file, fileName) != null) {
-      return;
+    if ((await _processFontFile(file, fileName)).status ==
+        _ImportStatus.duplicate) {
+      return; // 与已有字体内容重复，不重复列出
     }
-    final FontInfo font =
-        FontInfo(_idFor(fileName), _displayName(fileName), _familyFor(fileName));
-    FontRepository.customFonts.removeWhere((FontInfo f) => f.id == font.id);
-    FontRepository.customFonts.add(font);
+    _upsertFontEntry(fileName);
   }
 
   /// 读取字节 + 魔数校验 + 指纹查重 + FontLoader 注册。
-  /// 返回 null=成功；''=与已有字体内容重复；其他=错误信息。
+  /// [renameToFinal] 为 true 时（导入路径），校验通过后把临时文件
+  /// 原子改名为正式文件；启动扫描传 false（文件已在正式位置）。
   /// 指纹从已读入内存的字节计算（FNV-1a，约 GB/s），无额外文件 IO。
-  Future<String?> _processFontFile(File file, String name) async {
+  Future<_ImportResult> _processFontFile(File file, String name,
+      {bool renameToFinal = false}) async {
     final Uint8List bytes;
     try {
       bytes = await file.readAsBytes();
     } catch (_) {
-      return '读取字体文件失败';
+      return const _ImportResult(_ImportStatus.invalid,
+          error: '读取字体文件失败');
     }
     if (!_looksLikeFont(bytes)) {
-      return '不是有效的字体文件（支持 ttf/otf）';
+      return const _ImportResult(_ImportStatus.invalid,
+          error: '不是有效的字体文件（支持 ttf/otf）');
     }
     final String fingerprint = _fingerprintOf(bytes);
     final String? existing = _fingerprints[fingerprint];
-    if (existing != null && existing != name) {
-      return '';
+    if (existing != null) {
+      // 同内容（含同名同内容）视为重复
+      return _ImportResult(_ImportStatus.duplicate, existingName: existing);
     }
+    if (renameToFinal) {
+      final String? dir = _dir;
+      if (dir == null) {
+        return const _ImportResult(_ImportStatus.invalid,
+            error: '字体目录不可用');
+      }
+      try {
+        await file.rename('$dir/$name');
+      } catch (_) {
+        return const _ImportResult(_ImportStatus.invalid,
+            error: '写入字体目录失败');
+      }
+    }
+    final bool isUpdate = _registered.contains(name);
     final FontLoader loader = FontLoader(_familyFor(name));
     loader.addFont(Future<ByteData>.value(
         ByteData.view(bytes.buffer, bytes.offsetInBytes, bytes.length)));
     await loader.load();
     _registered.add(name);
+    // 覆盖更新时清掉旧指纹，避免残留
+    _fingerprints.removeWhere((String fp, String fn) => fn == name);
     _fingerprints[fingerprint] = name;
     _saveFingerprints();
-    return null;
+    return _ImportResult(
+        isUpdate ? _ImportStatus.updated : _ImportStatus.imported);
   }
 
   /// 内容指纹 = 字节长度 + FNV-1a 64 位哈希（查重用，非加密）
@@ -252,15 +289,43 @@ class CustomFontStore extends ChangeNotifier {
     return '${bytes.length}-${hash.toRadixString(16)}';
   }
 
-  static String _importSummary(int ok, int failed, int duplicated) {
-    final StringBuffer sb = StringBuffer('已导入 $ok 个字体');
-    if (duplicated > 0) {
-      sb.write('，$duplicated 个重复跳过');
+  void _upsertFontEntry(String name) {
+    final FontInfo font =
+        FontInfo(_idFor(name), _displayName(name), _familyFor(name));
+    FontRepository.customFonts.removeWhere((FontInfo f) => f.id == font.id);
+    FontRepository.customFonts.add(font);
+  }
+
+  static String _importSummary(int imported, int updated,
+      List<String> dupNames, List<String> failNames) {
+    final List<String> parts = <String>[];
+    if (imported > 0) {
+      parts.add('已导入 $imported 个字体');
     }
-    if (failed > 0) {
-      sb.write('，$failed 个失败');
+    if (updated > 0) {
+      parts.add('更新 $updated 个');
     }
-    return sb.toString();
+    if (dupNames.isNotEmpty) {
+      parts.add('跳过重复 ${dupNames.length} 个：${_shortList(dupNames)}');
+    }
+    if (failNames.isNotEmpty) {
+      parts.add('失败 ${failNames.length} 个：${_shortList(failNames)}');
+    }
+    return parts.isEmpty ? '未选择字体' : parts.join('，');
+  }
+
+  /// 超过 3 个只列前 3 个，避免提示过长
+  static String _shortList(List<String> names) {
+    if (names.length <= 3) {
+      return names.join('、');
+    }
+    return '${names.sublist(0, 3).join('、')} 等 ${names.length} 个';
+  }
+
+  static Future<void> _deleteQuietly(File file) async {
+    try {
+      await file.delete();
+    } catch (_) {}
   }
 
   Future<void> _loadFingerprints() async {
