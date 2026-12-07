@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'page_renderer.dart';
 
-/// 练习草稿：标题 + 文本 + 模式 + 当前页 + 各页笔迹 + 画布尺寸（用于跨窗口恢复缩放）
+/// 练习草稿：标题 + 文本 + 模式 + 整篇/单字两组笔迹与页码 + 画布尺寸
 class PracticeDraft {
   final int id;
   final String title;
@@ -14,6 +14,8 @@ class PracticeDraft {
   final int modeIndex;
   final int page;
   final Map<int, List<Stroke>> strokes;
+  final int singlePage;
+  final Map<int, List<Stroke>> singleStrokes;
   final double sizeW;
   final double sizeH;
   final int savedAt;
@@ -26,6 +28,8 @@ class PracticeDraft {
     required this.modeIndex,
     required this.page,
     required this.strokes,
+    required this.singlePage,
+    required this.singleStrokes,
     required this.sizeW,
     required this.sizeH,
     required this.savedAt,
@@ -137,6 +141,8 @@ class DraftStore extends ChangeNotifier {
     required int modeIndex,
     required int page,
     required Map<int, List<Stroke>> strokes,
+    required int singlePage,
+    required Map<int, List<Stroke>> singleStrokes,
     required Size size,
   }) async {
     final int now = DateTime.now().millisecondsSinceEpoch;
@@ -158,6 +164,8 @@ class DraftStore extends ChangeNotifier {
       modeIndex: modeIndex,
       page: page,
       strokes: strokes,
+      singlePage: singlePage,
+      singleStrokes: singleStrokes,
       sizeW: size.width,
       sizeH: size.height,
       savedAt: now,
@@ -207,9 +215,10 @@ class DraftStore extends ChangeNotifier {
     );
   }
 
-  static Map<String, dynamic> _encodeDraft(PracticeDraft draft) {
+  static List<Map<String, dynamic>> _encodeStrokes(
+      Map<int, List<Stroke>> strokeMap) {
     final List<Map<String, dynamic>> pages = <Map<String, dynamic>>[];
-    draft.strokes.forEach((int pageNumber, List<Stroke> list) {
+    strokeMap.forEach((int pageNumber, List<Stroke> list) {
       pages.add(<String, dynamic>{
         'p': pageNumber,
         's': <Map<String, dynamic>>[
@@ -228,6 +237,10 @@ class DraftStore extends ChangeNotifier {
         ],
       });
     });
+    return pages;
+  }
+
+  static Map<String, dynamic> _encodeDraft(PracticeDraft draft) {
     return <String, dynamic>{
       'id': draft.id,
       'title': draft.title,
@@ -235,21 +248,20 @@ class DraftStore extends ChangeNotifier {
       'single': draft.single,
       'mode': draft.modeIndex,
       'page': draft.page,
+      'strokes': _encodeStrokes(draft.strokes),
+      'singlePage': draft.singlePage,
+      'singleStrokes': _encodeStrokes(draft.singleStrokes),
       'sw': _r1(draft.sizeW),
       'sh': _r1(draft.sizeH),
       'time': draft.savedAt,
-      'strokes': pages,
     };
   }
 
-  /// 解析单份草稿 JSON（兼容旧单槽格式：缺 id/title 时自动补全）
-  static PracticeDraft? _decodeDraft(String raw) {
-    final Map<String, dynamic> map =
-        jsonDecode(raw) as Map<String, dynamic>;
-    final String text = map['text'] as String? ?? '';
+  static Map<int, List<Stroke>> _decodeStrokes(
+      Map<String, dynamic> map, String key) {
     final Map<int, List<Stroke>> strokes = <int, List<Stroke>>{};
     final List<dynamic> pages =
-        map['strokes'] as List<dynamic>? ?? <dynamic>[];
+        map[key] as List<dynamic>? ?? <dynamic>[];
     for (final dynamic pageEntry in pages) {
       final Map<String, dynamic> pageMap =
           pageEntry as Map<String, dynamic>;
@@ -280,16 +292,37 @@ class DraftStore extends ChangeNotifier {
         strokes[pageNumber] = list;
       }
     }
+    return strokes;
+  }
+
+  /// 解析单份草稿 JSON（兼容旧单槽/单组格式：
+  /// 旧草稿只有一组笔迹，按 single 标志归入对应模式组）
+  static PracticeDraft? _decodeDraft(String raw) {
+    final Map<String, dynamic> map =
+        jsonDecode(raw) as Map<String, dynamic>;
+    final String text = map['text'] as String? ?? '';
+    final bool single = map['single'] as bool? ?? false;
+    final Map<int, List<Stroke>> pageStrokes =
+        _decodeStrokes(map, 'strokes');
+    final Map<int, List<Stroke>> singleStrokes =
+        _decodeStrokes(map, 'singleStrokes');
+    if (!map.containsKey('singleStrokes') && single) {
+      // 旧格式：单字草稿的笔迹存在 'strokes' 里，迁移到单字组
+      singleStrokes.addAll(pageStrokes);
+      pageStrokes.clear();
+    }
     final int savedAt = (map['time'] as num?)?.toInt() ?? 0;
     final String title = map['title'] as String? ?? '';
     return PracticeDraft(
       id: (map['id'] as num?)?.toInt() ?? savedAt,
       title: title.isNotEmpty ? title : _fallbackTitle(text),
       text: text,
-      single: map['single'] as bool? ?? false,
+      single: single,
       modeIndex: (map['mode'] as num?)?.toInt() ?? 0,
       page: (map['page'] as num?)?.toInt() ?? 0,
-      strokes: strokes,
+      strokes: pageStrokes,
+      singlePage: (map['singlePage'] as num?)?.toInt() ?? 0,
+      singleStrokes: singleStrokes,
       sizeW: (map['sw'] as num?)?.toDouble() ?? 0,
       sizeH: (map['sh'] as num?)?.toDouble() ?? 0,
       savedAt: savedAt,

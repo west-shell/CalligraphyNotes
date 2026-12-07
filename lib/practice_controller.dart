@@ -10,7 +10,6 @@ class PracticePageController extends ChangeNotifier {
   static const int defaultRows = 16;
 
   final String text;
-  final bool single;
 
   int columns;
   int rows;
@@ -26,6 +25,14 @@ class PracticePageController extends ChangeNotifier {
 
   final Map<int, List<Stroke>> strokes = <int, List<Stroke>>{};
 
+  // 双模式笔迹缓存：切换单字/整篇时各自保留（对齐 Kotlin setSingle）
+  Map<int, List<Stroke>> _pageModeStrokes = <int, List<Stroke>>{};
+  int _pageModePage = 0;
+  Map<int, List<Stroke>> _singleModeStrokes = <int, List<Stroke>>{};
+  int _singleModePage = 0;
+
+  bool _single;
+
   bool speedWidth = true;
   bool pressureWidth = false;
 
@@ -33,8 +40,12 @@ class PracticePageController extends ChangeNotifier {
   int _lastTime = 0;
   double _strokeBase = 0;
 
-  PracticePageController(this.text, {required this.single, int? initialColumns, int? initialRows})
-      : columns = initialColumns ?? (single ? 1 : defaultColumns),
+  PracticePageController(this.text,
+      {required bool single,
+      int? initialColumns,
+      int? initialRows})
+      : _single = single,
+        columns = initialColumns ?? (single ? 1 : defaultColumns),
         rows = initialRows ?? (single ? 1 : defaultRows),
         chars = text
             .split('')
@@ -44,6 +55,20 @@ class PracticePageController extends ChangeNotifier {
   int get currentPage => _currentPage;
 
   Stroke? get currentStroke => _currentStroke;
+
+  bool get single => _single;
+
+  /// 整篇模式笔迹与页码（当前为整篇时即活动组）
+  Map<int, List<Stroke>> get pageModeStrokes =>
+      _single ? _pageModeStrokes : strokes;
+
+  int get pageModePage => _single ? _pageModePage : _currentPage;
+
+  /// 单字模式笔迹与页码（当前为单字时即活动组）
+  Map<int, List<Stroke>> get singleModeStrokes =>
+      _single ? strokes : _singleModeStrokes;
+
+  int get singleModePage => _single ? _currentPage : _singleModePage;
 
   bool get interleaved => _interleaved;
 
@@ -68,6 +93,37 @@ class PracticePageController extends ChangeNotifier {
       total = (chars.length + _charsPerPage() - 1) ~/ _charsPerPage();
     }
     return total < 1 ? 1 : total;
+  }
+
+  /// 单字/整篇原地切换：当前组笔迹与页码存入缓存，恢复目标组，
+  /// 两组笔迹互不影响（画布尺寸相同，坐标通用，无需缩放）
+  void setSingle(bool value, {int? columns, int? rows}) {
+    if (_single == value) {
+      return;
+    }
+    if (value) {
+      _pageModeStrokes = Map<int, List<Stroke>>.of(strokes);
+      _pageModePage = _currentPage;
+    } else {
+      _singleModeStrokes = Map<int, List<Stroke>>.of(strokes);
+      _singleModePage = _currentPage;
+    }
+    _single = value;
+    this.columns = value ? 1 : (columns ?? defaultColumns);
+    this.rows = value ? 1 : (rows ?? defaultRows);
+    strokes.clear();
+    final Map<int, List<Stroke>> restored =
+        value ? _singleModeStrokes : _pageModeStrokes;
+    restored.forEach((int pageNumber, List<Stroke> list) {
+      if (list.isNotEmpty) {
+        strokes[pageNumber] = list;
+      }
+    });
+    _currentPage = (value ? _singleModePage : _pageModePage)
+        .clamp(0, totalPages - 1);
+    _currentStroke = null;
+    _lastPos = null;
+    notifyListeners();
   }
 
   double _cellDim() {
@@ -221,40 +277,63 @@ class PracticePageController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 从草稿恢复笔迹：按画布尺寸比例缩放坐标，跨窗口尺寸保持对齐。
-  /// 不触发 notifyListeners —— 由调用方（build 过程中）负责刷新。
-  void restoreDraft(
-      Map<int, List<Stroke>> saved, int page, Size savedSize) {
-    strokes.clear();
-    final Size current = cellSize;
-    if (savedSize.width > 0 &&
-        savedSize.height > 0 &&
-        current.width > 0 &&
-        current.height > 0) {
-      final double sx = current.width / savedSize.width;
-      final double sy = current.height / savedSize.height;
-      final double sw = (sx + sy) / 2;
-      saved.forEach((int pageNumber, List<Stroke> list) {
-        strokes[pageNumber] = <Stroke>[
-          for (final Stroke stroke in list)
-            Stroke(
-              <Offset>[
-                for (final Offset o in stroke.points)
-                  Offset(o.dx * sx, o.dy * sy)
-              ],
-              <double>[
-                for (final double width in stroke.widths) width * sw
-              ],
-            )
-        ];
-      });
-    } else {
-      strokes.addAll(saved);
+  /// 从草稿恢复两组笔迹（整篇 + 单字）：按画布尺寸比例缩放坐标，
+  /// 跨窗口尺寸保持对齐。不触发 notifyListeners ——
+  /// 由调用方（build 过程中）负责刷新。
+  void restoreDraft({
+    required Map<int, List<Stroke>> pageStrokes,
+    required int page,
+    required Map<int, List<Stroke>> singleStrokes,
+    required int singlePage,
+    required Size savedSize,
+    required bool single,
+  }) {
+    Map<int, List<Stroke>> scaled(Map<int, List<Stroke>> saved) {
+      final Size current = cellSize;
+      if (savedSize.width > 0 &&
+          savedSize.height > 0 &&
+          current.width > 0 &&
+          current.height > 0) {
+        final double sx = current.width / savedSize.width;
+        final double sy = current.height / savedSize.height;
+        final double sw = (sx + sy) / 2;
+        final Map<int, List<Stroke>> result = <int, List<Stroke>>{};
+        saved.forEach((int pageNumber, List<Stroke> list) {
+          result[pageNumber] = <Stroke>[
+            for (final Stroke stroke in list)
+              Stroke(
+                <Offset>[
+                  for (final Offset o in stroke.points)
+                    Offset(o.dx * sx, o.dy * sy)
+                ],
+                <double>[
+                  for (final double width in stroke.widths) width * sw
+                ],
+              )
+          ];
+        });
+        return result;
+      }
+      return Map<int, List<Stroke>>.of(saved);
     }
+
+    _pageModeStrokes = scaled(pageStrokes);
+    _pageModePage = page;
+    _singleModeStrokes = scaled(singleStrokes);
+    _singleModePage = singlePage;
+    strokes.clear();
+    final Map<int, List<Stroke>> active =
+        single ? _singleModeStrokes : _pageModeStrokes;
+    active.forEach((int pageNumber, List<Stroke> list) {
+      if (list.isNotEmpty) {
+        strokes[pageNumber] = list;
+      }
+    });
     if (_currentPage > totalPages - 1) {
       _currentPage = totalPages - 1;
     }
-    _currentPage = page.clamp(0, totalPages - 1);
+    _currentPage =
+        (single ? singlePage : page).clamp(0, totalPages - 1);
     _currentStroke = null;
     _lastPos = null;
   }

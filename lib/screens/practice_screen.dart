@@ -93,19 +93,18 @@ class _PracticeScreenState extends State<PracticeScreen> {
     return c;
   }
 
-  /// 单字/整篇互相切换：重建控制器，旧控制器延迟释放
+  /// 单字/整篇互相切换：两组笔迹各自保留，原地切换不重建控制器
   void _switchSingle(bool value) {
     if (single == value) {
       return;
     }
-    final PracticePageController old = controller;
     setState(() {
       single = value;
-      controller = _makeController();
+      controller.setSingle(value,
+          columns: settings.columns, rows: settings.rows);
       zoomScale = 1;
       zoomOffset = Offset.zero;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   @override
@@ -360,9 +359,10 @@ class _PracticeScreenState extends State<PracticeScreen> {
         : collapsed;
   }
 
-  /// 保存草稿：有草稿则更新，无则新建；保存后可在作品页继续临摹
+  /// 保存草稿：有草稿则更新，无则新建；整篇/单字两组笔迹一并保存
   Future<void> _saveDraft() async {
-    if (controller.strokes.isEmpty) {
+    if (controller.pageModeStrokes.isEmpty &&
+        controller.singleModeStrokes.isEmpty) {
       _showSnack('还没有书写内容');
       return;
     }
@@ -379,8 +379,10 @@ class _PracticeScreenState extends State<PracticeScreen> {
         text: widget.text,
         single: single,
         modeIndex: mode.index,
-        page: controller.currentPage,
-        strokes: controller.strokes,
+        page: controller.pageModePage,
+        strokes: controller.pageModeStrokes,
+        singlePage: controller.singleModePage,
+        singleStrokes: controller.singleModeStrokes,
         size: controller.cellSize,
       );
       _draftId = id;
@@ -663,7 +665,13 @@ class _PracticeScreenState extends State<PracticeScreen> {
                     if (pending != null) {
                       _pendingDraft = null;
                       controller.restoreDraft(
-                          pending.strokes, pending.page, pending.size);
+                        pageStrokes: pending.strokes,
+                        page: pending.page,
+                        singleStrokes: pending.singleStrokes,
+                        singlePage: pending.singlePage,
+                        savedSize: pending.size,
+                        single: pending.single,
+                      );
                       // 刷新页码指示器等；笔迹本身本帧已按新状态绘制
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         if (mounted) {
