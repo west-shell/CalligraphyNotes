@@ -221,6 +221,44 @@ class PracticePageController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 从草稿恢复笔迹：按画布尺寸比例缩放坐标，跨窗口尺寸保持对齐。
+  /// 不触发 notifyListeners —— 由调用方（build 过程中）负责刷新。
+  void restoreDraft(
+      Map<int, List<Stroke>> saved, int page, Size savedSize) {
+    strokes.clear();
+    final Size current = cellSize;
+    if (savedSize.width > 0 &&
+        savedSize.height > 0 &&
+        current.width > 0 &&
+        current.height > 0) {
+      final double sx = current.width / savedSize.width;
+      final double sy = current.height / savedSize.height;
+      final double sw = (sx + sy) / 2;
+      saved.forEach((int pageNumber, List<Stroke> list) {
+        strokes[pageNumber] = <Stroke>[
+          for (final Stroke stroke in list)
+            Stroke(
+              <Offset>[
+                for (final Offset o in stroke.points)
+                  Offset(o.dx * sx, o.dy * sy)
+              ],
+              <double>[
+                for (final double width in stroke.widths) width * sw
+              ],
+            )
+        ];
+      });
+    } else {
+      strokes.addAll(saved);
+    }
+    if (_currentPage > totalPages - 1) {
+      _currentPage = totalPages - 1;
+    }
+    _currentPage = page.clamp(0, totalPages - 1);
+    _currentStroke = null;
+    _lastPos = null;
+  }
+
   void cancelStroke() {
     _currentStroke = null;
     _lastPos = null;

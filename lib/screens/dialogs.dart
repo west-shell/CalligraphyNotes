@@ -601,3 +601,119 @@ Future<CopyLayout?> showCopyLayoutDialog(
     onConfirm: () => draft,
   );
 }
+
+/// 导出图片的页范围
+enum ExportScope { current, all, stroked }
+
+/// 导出选项：页范围 + 是否拼接为长图
+class ExportOptions {
+  final ExportScope scope;
+  final bool stitch;
+
+  const ExportOptions(this.scope, this.stitch);
+}
+
+/// 导出图片弹窗：选择导出范围（当前页/全部页/有笔迹的页）与是否拼接为长图
+Future<ExportOptions?> showExportOptionsDialog(
+  BuildContext context, {
+  required int currentPage,
+  required int totalPages,
+  required int strokedCount,
+}) {
+  ExportScope scope = ExportScope.current;
+  bool stitch = true;
+  return showDialog<ExportOptions>(
+    context: context,
+    builder: (BuildContext context) {
+      return StatefulBuilder(
+        builder: (BuildContext context, StateSetter setState) {
+          final bool stitchVisible = scope != ExportScope.current;
+          final bool canExport =
+              scope != ExportScope.stroked || strokedCount > 0;
+          return AlertDialog(
+            title: const Text('导出图片'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Text('导出范围'),
+                  RadioListTile<ExportScope>(
+                    dense: true,
+                    value: ExportScope.current,
+                    groupValue: scope,
+                    title: Text('当前页（第 ${currentPage + 1}/$totalPages 页）'),
+                    onChanged: (ExportScope? value) {
+                      if (value != null) {
+                        setState(() => scope = value);
+                      }
+                    },
+                  ),
+                  RadioListTile<ExportScope>(
+                    dense: true,
+                    value: ExportScope.all,
+                    groupValue: scope,
+                    title: Text('全部页（共 $totalPages 页）'),
+                    onChanged: (ExportScope? value) {
+                      if (value != null) {
+                        setState(() => scope = value);
+                      }
+                    },
+                  ),
+                  RadioListTile<ExportScope>(
+                    dense: true,
+                    value: ExportScope.stroked,
+                    groupValue: scope,
+                    title: Text('有笔迹的页（$strokedCount 页）'),
+                    onChanged: (ExportScope? value) {
+                      if (value != null) {
+                        setState(() => scope = value);
+                      }
+                    },
+                  ),
+                  if (stitchVisible) ...<Widget>[
+                    const Divider(),
+                    SwitchListTile(
+                      dense: true,
+                      title: const Text('拼接为长图'),
+                      value: stitch,
+                      onChanged: (bool value) => setState(() => stitch = value),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                      child: Text(
+                        stitch ? '选中页将纵向拼接为一张长图' : '每页单独保存为一张作品',
+                        style: Theme.of(context).textTheme.caption,
+                      ),
+                    ),
+                  ],
+                  if (scope == ExportScope.stroked && strokedCount == 0)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                      child: Text(
+                        '还没有书写内容，请先练字或改选其他范围',
+                        style: TextStyle(color: Theme.of(context).errorColor),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: canExport
+                    ? () => Navigator.of(context)
+                        .pop(ExportOptions(scope, stitch))
+                    : null,
+                child: const Text('导出'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}

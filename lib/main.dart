@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 
+import 'draft_store.dart';
 import 'models.dart';
 import 'screens/fonts_screen.dart';
+import 'screens/history_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
-import 'screens/placeholder_screens.dart';
 import 'screens/settings_screen.dart';
 import 'settings_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await settings.load();
+  await draftStore.load();
   runApp(const CalligraphyApp());
 }
 
