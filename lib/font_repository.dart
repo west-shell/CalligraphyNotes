@@ -8,8 +8,9 @@ class FontInfo {
   const FontInfo(this.id, this.displayName, this.fontFamily);
 }
 
+/// 字体仓库：系统字体 + 自定义导入字体；
 class FontRepository {
-  /// 内置字体（随包 assets/fonts）
+  /// 内置字体（仅系统字体）
   static const List<FontInfo> builtIns = <FontInfo>[
     FontInfo('sans', '系统字体', null),
   ];
