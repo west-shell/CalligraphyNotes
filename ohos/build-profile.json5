@@ -1,6 +1,17 @@
 {
   "app": {
     "signingConfigs": [],
+    "buildModeSet": [
+      {
+        "name": "debug"
+      },
+      {
+        "name": "profile"
+      },
+      {
+        "name": "release"
+      }
+    ],
     "products": [
       {
         "name": "default",

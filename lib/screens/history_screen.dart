@@ -332,10 +332,12 @@ class _WorkDetailDialogState extends State<_WorkDetailDialog> {
         ..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(content: Text('当前平台暂不支持导出')));
     } on PlatformException catch (e) {
+      final bool canceled = e.code == 'canceled';
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-            SnackBar(content: Text('导出失败：${e.message ?? e.code}')));
+        ..showSnackBar(SnackBar(
+            content: Text(
+                canceled ? '已取消导出' : '导出失败：${e.message ?? e.code}')));
     } catch (_) {
       messenger
         ..hideCurrentSnackBar()
@@ -414,7 +416,9 @@ class _WorkDetailDialogState extends State<_WorkDetailDialog> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              '导出到 Download/CalligraphyNotes',
+              Platform.isAndroid
+                  ? '导出到 Download/CalligraphyNotes'
+                  : '选择位置保存图片',
               style: theme.textTheme.caption?.copyWith(
                 color: theme.colorScheme.onSurface.withOpacity(0.5),
               ),

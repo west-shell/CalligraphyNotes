@@ -11,6 +11,10 @@
     {
       "name": "EntryAbility_label",
       "value": "CalligraphyNotes"
+    },
+    {
+      "name": "works_permission_reason",
+      "value": "用于保存和展示练字作品图片"
     }
   ]
 }
