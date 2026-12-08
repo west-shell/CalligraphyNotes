@@ -8,17 +8,41 @@ import '../smooth_scroll.dart';
 /// 全局共享：字体 3 个分栏列表的平滑滚轮控制器（多 position 可共存）
 final SmoothScrollController fontsScroll = SmoothScrollController();
 
-/// 解析标签输入：按中英文逗号/顿号/分号/空白切分，
-/// 去重去空，最多 6 个、每个不超过 10 字
-List<String> _parseTags(String raw) {
+/// 推荐标签词典：标签 -> 命中关键词（匹配字体显示名/文件名，不区分大小写）
+const List<(String, List<String>)> _tagRules = <(String, List<String>)>[
+  ('楷书', <String>['楷', 'kai']),
+  ('行书', <String>['行', 'xing']),
+  ('草书', <String>['草', 'cao']),
+  ('隶书', <String>['隶']),
+  ('篆书', <String>['篆']),
+  ('宋体', <String>['宋', 'song']),
+  ('仿宋', <String>['仿宋', 'fangsong']),
+  ('黑体', <String>['黑', 'hei']),
+  ('圆体', <String>['圆', 'yuan']),
+  ('魏碑', <String>['魏']),
+  ('瘦金体', <String>['瘦金']),
+  ('硬笔', <String>['硬笔', 'yingbi']),
+  ('毛笔', <String>['毛笔', 'maobi']),
+  ('田英章', <String>['田英章']),
+  ('荆霄鹏', <String>['荆霄鹏']),
+  ('吴玉生', <String>['吴玉生']),
+  ('庞中华', <String>['庞中华']),
+  ('卢中南', <String>['卢中南']),
+  ('司马彦', <String>['司马彦']),
+  ('顾仲安', <String>['顾仲安']),
+  ('启功', <String>['启功']),
+];
+
+/// 依据字体名/文件名匹配出的推荐标签（书体、笔型、常见作者）
+List<String> _suggestedTags(FontInfo font) {
+  final String text = '${font.displayName} ${font.id}'.toLowerCase();
   final List<String> tags = <String>[];
-  for (final String part in raw.split(RegExp(r'[，,、;；\s]+'))) {
-    final String tag = part.trim();
-    if (tag.isNotEmpty && tag.length <= 10 && !tags.contains(tag)) {
-      tags.add(tag);
-    }
-    if (tags.length >= 6) {
-      break;
+  for (final (String, List<String>) rule in _tagRules) {
+    for (final String keyword in rule.$2) {
+      if (text.contains(keyword.toLowerCase())) {
+        tags.add(rule.$1);
+        break;
+      }
     }
   }
   return tags;
@@ -211,16 +235,17 @@ class _FontsScreenState extends State<FontsScreen> {
     }
   }
 
-  /// 编辑字体标签；确定后解析并保存
+  /// 编辑字体标签：推荐标签一键增删 + 自定义输入
   static Future<void> _editTags(BuildContext context, FontInfo font) async {
-    final String? raw = await showDialog<String>(
+    final List<String>? tags = await showDialog<List<String>>(
       context: context,
-      builder: (BuildContext ctx) => _TagsDialog(font: font),
+      builder: (BuildContext ctx) =>
+          _TagsDialog(font: font, suggestions: _suggestedTags(font)),
     );
-    if (raw == null) {
+    if (tags == null) {
       return; // 取消
     }
-    await customFontStore.setTags(font, _parseTags(raw));
+    await customFontStore.setTags(font, tags);
   }
 }
 
@@ -382,25 +407,31 @@ class _TagChip extends StatelessWidget {
   }
 }
 
-/// 标签编辑对话框：逗号/顿号/空格分隔多标签
+/// 标签编辑对话框：推荐标签以 chip 展示一键增删，
+/// 首次编辑预选名称匹配出的推荐项；可输入自定义标签（回车添加）
 class _TagsDialog extends StatefulWidget {
-  const _TagsDialog({required this.font});
+  const _TagsDialog({required this.font, required this.suggestions});
 
   final FontInfo font;
+  final List<String> suggestions;
 
   @override
   State<_TagsDialog> createState() => _TagsDialogState();
 }
 
 class _TagsDialogState extends State<_TagsDialog> {
+  final Set<String> _tags = <String>{};
   late final TextEditingController _controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(
-      text: customFontStore.tagsOf(widget.font).join('，'),
-    );
+    _tags.addAll(customFontStore.tagsOf(widget.font));
+    if (_tags.isEmpty) {
+      // 首次编辑：预选名称匹配出的推荐标签，可手动取消
+      _tags.addAll(widget.suggestions);
+    }
+    _controller = TextEditingController();
   }
 
   @override
@@ -409,33 +440,97 @@ class _TagsDialogState extends State<_TagsDialog> {
     super.dispose();
   }
 
+  void _toggle(String tag) {
+    setState(() {
+      if (_tags.contains(tag)) {
+        _tags.remove(tag);
+      } else if (_tags.length < 6) {
+        _tags.add(tag);
+      }
+    });
+  }
+
+  void _addTyped() {
+    final String tag = _controller.text.trim();
+    if (tag.isEmpty || tag.length > 10) {
+      _controller.clear();
+      return;
+    }
+    _controller.clear();
+    if (_tags.length >= 6 && !_tags.contains(tag)) {
+      return;
+    }
+    setState(() => _tags.add(tag));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final List<String> customs = _tags
+        .where((String tag) => !widget.suggestions.contains(tag))
+        .toList();
     return AlertDialog(
       title: const Text('编辑标签'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            decoration: const InputDecoration(
-              labelText: '标签',
-              hintText: '如：楷书、硬笔、临摹',
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              '用逗号分隔，最多 6 个，每个不超过 10 字；可在字体页搜索',
-              style: TextStyle(
-                color: Theme.of(context).hintColor,
-                fontSize: 12,
+      content: SizedBox(
+        width: double.maxFinite,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            if (widget.suggestions.isNotEmpty)
+              Wrap(
+                spacing: 6,
+                children: <Widget>[
+                  for (final String tag in widget.suggestions)
+                    FilterChip(
+                      label: Text(tag),
+                      selected: _tags.contains(tag),
+                      onSelected: (_) => _toggle(tag),
+                    ),
+                ],
+              ),
+            if (customs.isNotEmpty)
+              Padding(
+                padding:
+                    EdgeInsets.only(top: widget.suggestions.isEmpty ? 0 : 8),
+                child: Wrap(
+                  spacing: 6,
+                  children: <Widget>[
+                    for (final String tag in customs)
+                      InputChip(
+                        label: Text(tag),
+                        onDeleted: () => _toggle(tag),
+                      ),
+                  ],
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: TextField(
+                controller: _controller,
+                autofocus: true,
+                onSubmitted: (_) => _addTyped(),
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: '自定义标签（回车添加）',
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.add),
+                    onPressed: _addTyped,
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '最多 6 个，每个不超过 10 字；可在字体页搜索',
+                style: TextStyle(
+                  color: Theme.of(context).hintColor,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
       actions: <Widget>[
         TextButton(
@@ -443,7 +538,7 @@ class _TagsDialogState extends State<_TagsDialog> {
           child: const Text('取消'),
         ),
         TextButton(
-          onPressed: () => Navigator.pop(context, _controller.text),
+          onPressed: () => Navigator.pop(context, _tags.toList()),
           child: const Text('确定'),
         ),
       ],
