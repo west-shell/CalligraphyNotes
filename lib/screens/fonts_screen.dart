@@ -60,6 +60,8 @@ class FontsScreen extends StatefulWidget {
 class _FontsScreenState extends State<FontsScreen> {
   final TextEditingController _search = TextEditingController();
   String _query = '';
+  // 标签栏多选（AND 组合筛选）
+  final Set<String> _selectedTags = <String>{};
 
   @override
   void dispose() {
@@ -67,8 +69,21 @@ class _FontsScreenState extends State<FontsScreen> {
     super.dispose();
   }
 
-  /// 名称或标签命中搜索词（大小写不敏感）
+  /// 命中全部选中标签（AND）；未选标签时恒真
+  bool _tagMatches(FontInfo font) {
+    for (final String tag in _selectedTags) {
+      if (!customFontStore.tagsOf(font).contains(tag)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// 名称或标签命中搜索词（大小写不敏感），且命中全部选中标签
   bool _matches(FontInfo font) {
+    if (!_tagMatches(font)) {
+      return false;
+    }
     if (_query.isEmpty) {
       return true;
     }
@@ -87,8 +102,27 @@ class _FontsScreenState extends State<FontsScreen> {
       animation: Listenable.merge(<Listenable>[settings, customFontStore]),
       builder: (BuildContext context, Widget? child) {
         final bool searching = _query.isNotEmpty;
+        final List<FontInfo> allFonts = FontRepository.fonts;
+        // 剔除已无字体持有的选中标签（如对应字体被删除）
+        final Set<String> allTagSet = <String>{
+          for (final FontInfo font in allFonts) ...customFontStore.tagsOf(font),
+        };
+        _selectedTags.removeWhere((String tag) => !allTagSet.contains(tag));
+        final bool filtering = _selectedTags.isNotEmpty;
+        // 标签栏 = 当前选中组合下仍有字体持有的标签（冲突标签自动消失）
+        final List<String> availableTags = <String>[];
+        for (final FontInfo font in allFonts) {
+          if (!_tagMatches(font)) {
+            continue;
+          }
+          for (final String tag in customFontStore.tagsOf(font)) {
+            if (!availableTags.contains(tag)) {
+              availableTags.add(tag);
+            }
+          }
+        }
         final List<FontInfo> favorites = <FontInfo>[
-          for (final FontInfo font in FontRepository.fonts)
+          for (final FontInfo font in allFonts)
             if (settings.isFavoriteFont(font.id) && _matches(font)) font,
         ];
         final List<FontInfo> custom = <FontInfo>[
@@ -99,6 +133,8 @@ class _FontsScreenState extends State<FontsScreen> {
           for (final FontInfo font in FontRepository.builtIns)
             if (_matches(font)) font,
         ];
+        final String emptyHint =
+            (searching || filtering) ? '无匹配字体' : '暂无字体';
         return DefaultTabController(
           length: 3,
           child: Column(
@@ -129,6 +165,37 @@ class _FontsScreenState extends State<FontsScreen> {
                   ),
                 ),
               ),
+              if (availableTags.isNotEmpty)
+                SizedBox(
+                  height: 44,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    children: <Widget>[
+                      for (final String tag in availableTags)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 4),
+                          child: FilterChip(
+                            label: Text(tag),
+                            selected: _selectedTags.contains(tag),
+                            tooltip: _selectedTags.contains(tag)
+                                ? '取消筛选'
+                                : '按此标签筛选',
+                            onSelected: (_) {
+                              setState(() {
+                                if (_selectedTags.contains(tag)) {
+                                  _selectedTags.remove(tag);
+                                } else {
+                                  _selectedTags.add(tag);
+                                }
+                              });
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               TabBar(
                 labelColor: Theme.of(context).colorScheme.primary,
                 tabs: const <Tab>[
@@ -142,7 +209,7 @@ class _FontsScreenState extends State<FontsScreen> {
                   children: <Widget>[
                     _FontList(
                       fonts: favorites,
-                      emptyText: searching
+                      emptyText: emptyHint == '无匹配字体'
                           ? '无匹配字体'
                           : '暂无收藏字体，点列表右侧星标收藏',
                     ),
@@ -153,7 +220,9 @@ class _FontsScreenState extends State<FontsScreen> {
                           child: _FontList(
                             fonts: custom,
                             emptyText:
-                                searching ? '无匹配字体' : '暂无自定义字体',
+                                emptyHint == '无匹配字体'
+                                    ? '无匹配字体'
+                                    : '暂无自定义字体',
                             deletable: true,
                           ),
                         ),
@@ -170,7 +239,8 @@ class _FontsScreenState extends State<FontsScreen> {
                     ),
                     _FontList(
                       fonts: builtIns,
-                      emptyText: searching ? '无匹配字体' : '',
+                      emptyText:
+                          emptyHint == '无匹配字体' ? '无匹配字体' : '',
                     ),
                   ],
                 ),
